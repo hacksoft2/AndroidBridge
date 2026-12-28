@@ -343,8 +343,8 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 #include "Mirror.h"
-#include "Connectivity.h"
 #include "Startup.h"
+#include "Connectivity.h"
 #include "ToolsUi.h"
 #include "Onboarding.h"
 #include "Logcat.h"
@@ -363,7 +363,10 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         SetTimer(h,connectivity::tickId,250,nullptr);
         phone=get<ULONGLONG>(L"Phone",RRF_RT_REG_QWORD,0);
         listPhones();iconUpdate(true);
-        if(phone&&get<DWORD>(L"On",RRF_RT_REG_DWORD,1))start(phone,false);
+        if(phone&&get<DWORD>(L"On",RRF_RT_REG_DWORD,1)){
+            start(phone,false);
+            connectivity::armSignIn();
+        }
         else {
             apply(Off);
             detail(phone?L"Turn on the bridge to reconnect to your phone.":L"In Hacksoft Bridge on your phone, tap Pair a computer and select this PC. Then select the phone here and click Pair.");
@@ -404,8 +407,10 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             }
             apply(Online);
             detail(L"Bluetooth connected. Request mobile hotspot turns on sharing and joins the saved Wi-Fi network.");
+            connectivity::onTrustedConnection();
         }else{
             connectivity::standalone=false;
+            connectivity::requestMode=startup::Restore::None;
             apply(Waiting);
             detail(L"Waiting for a Bluetooth connection. Check the phone tile and keep Bluetooth on. Retrying every 10 seconds.");
         }
@@ -503,7 +508,8 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR argv,int){
             return 0;
         }catch(...){return 3;}
     }
-    trayLaunch=wstring(argv)==L"--tray";
+    startup::launchMode=startup::parse(argv);
+    trayLaunch=wstring(argv)==L"--tray"||startup::launchMode!=startup::Restore::None;
     runSetup=wstring(argv)==L"--setup";
     auto singleton=CreateMutexW(nullptr,FALSE,L"Local\\Hacksoft.Bridge.Client.1");
     if(singleton && GetLastError()==ERROR_ALREADY_EXISTS){

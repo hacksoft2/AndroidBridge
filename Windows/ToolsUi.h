@@ -313,7 +313,7 @@ struct Settings:Panel {
     void init()override{
         shot=dir(true);log=dir(false);display();
         ssid=connectivity::cachedName();profiles(connectivity::preferred());
-        CheckDlgButton(h,FL_STARTUP,startup::enabled()?BST_CHECKED:BST_UNCHECKED);
+        startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
     }
     void choose(wstring& path){
         struct Apartment{
@@ -334,19 +334,24 @@ struct Settings:Panel {
         wstring next(raw);CoTaskMemFree(raw);ensure(next);path=next;display();
     }
     void command(int id,int event)override{
+        if((id==FL_WIFI&&event==CBN_SELCHANGE)||id==FL_STARTUP||id==START_HOTSPOT){
+            startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);return;
+        }
         if(event!=BN_CLICKED)return;
         if(id==FL_SETUP){
             onboarding::open(h);
-            CheckDlgButton(h,FL_STARTUP,startup::enabled()?BST_CHECKED:BST_UNCHECKED);
+            startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
         }
         if(id==FL_DETECT){
             detected.clear();text(FL_STATUS,L"Reading only the configured Wi-Fi name from the authorized Android phone…");
-            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT})enable(ctrl,false);
+            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
             begin([this]{detected=connectivity::singlePhoneName(cancel);});return;
         }
         if(id==FL_PICK_SHOT)choose(shot);
         if(id==FL_PICK_LOG)choose(log);
-        if(id==FL_DEFAULT){shot=defaultDir(true);log=defaultDir(false);display();ssid.clear();profiles(L"");}
+        if(id==FL_DEFAULT){shot=defaultDir(true);log=defaultDir(false);display();ssid.clear();profiles(L"");
+            CheckDlgButton(h,START_HOTSPOT,BST_UNCHECKED);startup::update(h,FL_STARTUP,true);
+        }
         if(id==FL_SAVE){
             ensure(shot);ensure(log);
             auto profileIndex=index(FL_WIFI);
@@ -355,8 +360,7 @@ struct Settings:Panel {
                 mirror::write(L"Hotspot choice",profileIndex==0?L"":profileIndex==1?L"off":L"profile:"+wifiProfiles.at(profileIndex-2));
                 connectivity::nextProbe=0;
             }
-            auto autostart=IsDlgButtonChecked(h,FL_STARTUP)==BST_CHECKED;
-            if(autostart!=startup::enabled())startup::set(autostart);
+            startup::commit(h,FL_STARTUP,profileIndex!=1);
             for(bool image:{true,false}){
                 auto value=image?shot:log;
                 if(value==defaultDir(image))value.clear();
@@ -367,9 +371,10 @@ struct Settings:Panel {
         }
     }
     void finish(const wstring& error)override{
-        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT})enable(ctrl,true);
+        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
+        startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);
         if(!error.empty()){text(FL_STATUS,error);return;}
-        ssid=detected;profiles(L"");
+        ssid=detected;profiles(L"");startup::update(h,FL_STARTUP,true);
         text(FL_STATUS,L"Phone hotspot name detected. Select Save to use it for future requests. Windows manages the password.");
     }
 };

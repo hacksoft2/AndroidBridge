@@ -6,8 +6,8 @@ BRIDGEICON ICON "bridge.ico"
 PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 1 VERSIONINFO
-FILEVERSION 1,2,1,0
-PRODUCTVERSION 1,2,1,0
+FILEVERSION 1,2,3,0
+PRODUCTVERSION 1,2,3,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -17,10 +17,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Bridge"
-            VALUE "FileVersion", "1.2.1"
+            VALUE "FileVersion", "1.2.3"
             VALUE "OriginalFilename", "HacksoftBridge.exe"
             VALUE "ProductName", "Hacksoft Bridge"
-            VALUE "ProductVersion", "1.2.1"
+            VALUE "ProductVersion", "1.2.3"
         END
     END
     BLOCK "VarFileInfo"
@@ -168,7 +168,7 @@ BEGIN
     PUSHBUTTON "Install Platform-Tools",IN_GO,12,209,191,21
     PUSHBUTTON "Close",IDCANCEL,211,209,121,21
 END
-IDD_WELCOME DIALOGEX 0,0,403,196
+IDD_WELCOME DIALOGEX 0,0,403,233
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Set up Hacksoft Bridge"
 FONT 9, "Segoe UI"
@@ -176,11 +176,13 @@ BEGIN
     LTEXT "Welcome to Hacksoft Bridge",W_TITLE,15,12,373,24
     LTEXT "Choose how Bridge starts on this PC. You can change this later in Settings.",-1,16,43,371,25
     AUTOCHECKBOX "Start with Windows",W_STARTUP,16,72,365,18
-    LTEXT "When you sign in, Bridge will run in the system tray. It will keep your Bluetooth preference. Logging and mirroring stay off.",-1,28,94,350,29
-    LTEXT "Next, you can install the Android app over USB or skip phone setup.",-1,16,130,371,22
-    PUSHBUTTON "Decide later",W_LATER,15,161,96,22
-    PUSHBUTTON "Save and finish",W_FINISH,170,161,105,22
-    DEFPUSHBUTTON "Next",W_NEXT,282,161,106,22
+    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,28,92,360,17
+    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,41,111,346,17
+    LTEXT "Bridge starts in the tray. Reconnecting needs a paired phone and a saved Wi-Fi profile. It can switch networks and use mobile data.",-1,16,135,371,30
+    LTEXT "Next, you can install the Android app over USB or skip phone setup.",-1,16,169,371,19
+    PUSHBUTTON "Decide later",W_LATER,15,198,96,22
+    PUSHBUTTON "Save and finish",W_FINISH,170,198,105,22
+    DEFPUSHBUTTON "Next",W_NEXT,282,198,106,22
 END
 IDD_PHONE DIALOGEX 0,0,432,259
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -208,7 +210,7 @@ BEGIN
     DEFPUSHBUTTON "Continue",NET_OPEN,12,127,210,22
     PUSHBUTTON "Cancel",IDCANCEL,228,127,122,22
 END
-IDD_FOLDERS DIALOGEX 0,0,409,265
+IDD_FOLDERS DIALOGEX 0,0,409,301
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Hacksoft Bridge settings"
 FONT 9, "Segoe UI"
@@ -221,13 +223,15 @@ BEGIN
     PUSHBUTTON "Browse…",FL_PICK_LOG,323,70,74,20
     AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,12,102,245,18
     PUSHBUTTON "Run setup wizard…",FL_SETUP,264,101,133,20
-    LTEXT "Wi-Fi after Request mobile hotspot",-1,12,127,358,14
-    COMBOBOX FL_WIFI,12,143,245,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    PUSHBUTTON "Read from phone",FL_DETECT,264,142,133,20
-    LTEXT "Automatic uses the phone’s Wi-Fi name or the saved ADB hotspot profile. Joining a hotspot can switch Wi-Fi networks.",FL_STATUS,12,173,385,41,SS_NOPREFIX
-    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,229,120,22
-    DEFPUSHBUTTON "Save",FL_SAVE,196,229,96,22
-    PUSHBUTTON "Cancel",IDCANCEL,299,229,98,22
+    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,25,122,371,17
+    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,38,141,358,17
+    LTEXT "Wi-Fi after Request mobile hotspot",-1,12,165,358,14
+    COMBOBOX FL_WIFI,12,181,245,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Read from phone",FL_DETECT,264,180,133,20
+    LTEXT "Automatic uses the phone’s hotspot name or saved ADB profile. Reconnecting at sign-in requires a saved network and can switch Wi-Fi networks and use mobile data.",FL_STATUS,12,209,385,48,SS_NOPREFIX
+    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,265,120,22
+    DEFPUSHBUTTON "Save",FL_SAVE,196,265,96,22
+    PUSHBUTTON "Cancel",IDCANCEL,299,265,98,22
 END
 IDD_MAIN DIALOGEX 0,0,500,251
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX

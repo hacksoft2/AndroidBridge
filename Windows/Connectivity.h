@@ -10,6 +10,12 @@ using mirror::write;
 using Names=std::map<wstring,wstring>; // exact SSID -> Windows profile, empty if new
 constexpr UINT_PTR tickId=807;
 inline bool standalone=false;
+using startup::Restore;
+inline startup::SignIn signIn;
+inline Restore requestMode=Restore::None;
+void armSignIn(){
+    if(startup::launchMode!=Restore::None)signIn={startup::launchMode,GetTickCount64()+120000};
+}
 inline constexpr bool joinOnResponse(bool direct,bool disabled,LPARAM status){return direct&&!disabled&&(status=='O'||status=='M');}
 inline ULONGLONG confirmedUntil=0;
 inline Names before;
@@ -110,14 +116,39 @@ void rememberJoined(const wstring& profile){
 }
 inline std::future<Outcome> joinJob;
 inline UINT joinGeneration=0;
-Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},bool windowsPrompt=false){
+// Reuse only a transport on the confirmed phone gateway. Never select another USB or LAN phone.
+wstring gatewayEndpoint(const wstring& gateway,const vector<wstring>& addresses){
+    auto prefix=gateway+L":";
+    for(const auto& addr:addresses)if(addr.find(prefix)==0&&mirror::validAddress(addr))return addr;
+    return prefix+L"5555";
+}
+Outcome restoreAdb(Wifi& wifi,const wstring& profile,const wstring& gateway){
+    try{
+        mirror::Operation op{{},cancelJoin,adbPath(),{}};
+        op.scan();
+        auto target=gatewayEndpoint(gateway,op.out.addresses);
+        auto stillJoined=[&]{
+            for(auto id:wifi.adapters)if(!cancelJoin&&wifi.gateway(id,profile)==gateway)return true;
+            return false;
+        };
+        require(stillJoined(),L"The Wi-Fi connection changed.");
+        for(auto& row:op.out.rows)if(row.serial==target){
+            op.verified(row);
+            return {L"Hotspot Wi-Fi connected. ADB is already connected to the phone."};
+        }
+        op.connect(target);
+        return {L"Hotspot Wi-Fi and ADB connected."};
+    }catch(const Stop& e){return {L"Wi-Fi joined. ADB could not reconnect. "+e.why};}
+    catch(...){return {L"Wi-Fi joined. Check ADB setup and phone authorization."};}
+}
+Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},bool windowsPrompt=false,Restore mode=Restore::None){
     try{
         auto network=chosen;
         auto profile=explicitProfile();
         if(network.empty()&&profile.empty()){
             network=cachedName();
             // An authorized, single phone can supply the current SSID even after a rename.
-            if(adbActive&&network.empty()&&read(L"WiFi").empty()){
+            if(mode==Restore::None&&adbActive&&network.empty()&&read(L"WiFi").empty()){
                 try{
                     auto detected=singlePhoneName(cancelJoin);
                     if(!cancelJoin){network=detected;write(L"Phone SSID",network);}
@@ -129,6 +160,8 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
         require(!wifi.adapters.empty(),L"No Windows Wi-Fi adapter is available. Turn on the PC’s Wi-Fi and retry.");
         auto visible=nearby(wifi);
         if(!network.empty())profile=profileFor(network,visible,wifi);
+        if(mode!=Restore::None&&profile.empty())
+            return {L"To reconnect at sign-in, join the phone hotspot once and select its saved Wi-Fi profile in Settings."};
         if(profile.empty()&&network.empty()){
             for(auto id:wifi.adapters)WlanScan(wifi.client,&id,nullptr,nullptr,nullptr);
             for(int tries=0;tries<16&&!cancelJoin;++tries){
@@ -166,8 +199,10 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
             if(!seen)return {L"Phone did not confirm sharing. Check the hotspot or the Samsung routine."};
         }
         if(cancelJoin)return {};
-        wifi.join(profile,false,cancelJoin);
+        auto gateway=wifi.join(profile,false,cancelJoin);
+        if(cancelJoin||gateway.empty())return {};
         rememberJoined(profile);
+        if(mode==Restore::Adb)return restoreAdb(wifi,profile,gateway);
         return {L"Wi-Fi connected to "+profile+L". The hotspot gateway is ready."};
     }catch(const Stop& e){return {e.why};}
     catch(...){return {L"Windows could not connect to the hotspot. Check Settings and Wi-Fi access."};}
@@ -230,33 +265,47 @@ Snapshot inspect(){
 }
 inline std::future<Snapshot> probe;
 inline ULONGLONG nextProbe=0;
-void begin(){
+void begin(Restore mode=Restore::None){
+    requestMode=mode;
     standalone=true;
     before.clear();
-    if(!manualOnly()&&explicitProfile().empty()&&read(L"WiFi").empty()&&cachedName().empty()){
+    if(mode==Restore::None&&!manualOnly()&&explicitProfile().empty()&&read(L"WiFi").empty()&&cachedName().empty()){
         Wifi wifi;before=nearby(wifi);
     }
     sendHotspot=true;
     button(HOTSPOT,false);
     detail(L"Waiting for your phone to turn on the hotspot…");
 }
-void launch(bool confirmed,const wstring& chosen={},bool windowsPrompt=false){
+void onTrustedConnection(){
+    auto mode=signIn.take(GetTickCount64(),!manualOnly()&&!joiningHotspot);
+    if(mode==Restore::None)return;
+    try{
+        // A change in Settings while Bluetooth was connecting cancels this sign-in request.
+        if(startup::registered()!=startup::command(startup::executable(),mode))return;
+        if(explicitProfile().empty()&&cachedName().empty()&&read(L"WiFi").empty()){
+            detail(L"To reconnect at sign-in, choose a saved phone hotspot in Settings.");return;
+        }
+        begin(mode);
+    }catch(...){detail(L"Check the startup and Wi-Fi options in Settings.");}
+}
+void launch(bool confirmed,const wstring& chosen={},bool windowsPrompt=false,Restore mode=Restore::None){
     joiningHotspot=true;cancelJoin=false;joinGeneration=generation;
     button(HOTSPOT,false);
     detail(windowsPrompt?L"Choose the phone’s network in Windows Wi-Fi. Waiting for the connection…":
         L"Checking the phone’s hotspot and connecting Windows Wi-Fi…");
     try{
-        joinJob=std::async(std::launch::async,[confirmed,names=before,chosen,windowsPrompt]{
-            return connectPC(confirmed,names,chosen,windowsPrompt);
+        joinJob=std::async(std::launch::async,[confirmed,names=before,chosen,windowsPrompt,mode]{
+            return connectPC(confirmed,names,chosen,windowsPrompt,mode);
         });
     }catch(...){joiningHotspot=false;button(HOTSPOT,state==Online);detail(L"Unable to start Wi-Fi connection.");}
 }
 void reply(LPARAM response){
     bool mainRequest=standalone;standalone=false;
+    auto mode=requestMode;requestMode=Restore::None;
     if(response=='O')confirmedUntil=GetTickCount64()+14000;
     nextProbe=0;
     if(joinOnResponse(mainRequest,manualOnly(),response)){
-        launch(response=='O');
+        launch(response=='O',{},false,mode);
     }else{
         button(HOTSPOT,state==Online&&!joiningHotspot);
         detail(response=='R'?L"Please wait 10 seconds before requesting the hotspot again.":
@@ -264,7 +313,7 @@ void reply(LPARAM response){
                mainRequest?L"Phone hotspot on. Automatic Wi-Fi joining is off in Settings.":
                            L"Phone hotspot on. The ADB window is connecting Wi-Fi.");
     }
-    if(mainRequest&&!IsWindowVisible(window))show();
+    if(mainRequest&&mode==Restore::None&&!IsWindowVisible(window))show();
 }
 void tick(){
     using namespace std::chrono;
@@ -302,6 +351,7 @@ void tick(){
     }
 }
 void cancel(){
+    signIn={};requestMode=Restore::None;
     cancelJoin=true;standalone=false;confirmedUntil=0;nextProbe=0;
 }
 } // namespace connectivity

@@ -1,6 +1,6 @@
 # Hacksoft Bridge user manual
 
-**Source build and original preview** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.0.0-preview.1)
+**Windows 1.2.3 and Android 1.0.1** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.2.3)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -12,23 +12,37 @@ You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Bot
 
 ### Verify the downloads
 
-Download `HacksoftBridge.exe`, `HacksoftBridge.apk` and `SHA256.txt` from the same release. Open Command Prompt in the download folder. Compare the two results with the corresponding lines in `SHA256.txt` before installation.
+Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
+certutil -hashfile HacksoftBridge-Setup-1.2.3-x64.exe SHA256
 certutil -hashfile HacksoftBridge.exe SHA256
-certutil -hashfile HacksoftBridge.apk SHA256
+certutil -hashfile HacksoftBridge-1.0.1.apk SHA256
 type SHA256.txt
 ```
 
-If a checksum fails, stop and download the files again from the release page. These hashes check that the files match the release. The Windows preview has no publisher signature. The Android preview uses a debug certificate. Install the preview only if you trust its source.
+If a checksum fails, stop and download the files again from the release page. These hashes check that the files match the release. The Windows files are unsigned. The Android app uses a test certificate. Install only if you trust the source.
 
 ### Install the apps
 
-1. On the PC, exit any running copy through its tray menu. Run `HacksoftBridge-Setup-1.2.1-x64.exe` and finish setup. It adds a Start menu shortcut and installs under `%LOCALAPPDATA%\Programs\Hacksoft Bridge`. The installer and Windows app are unsigned. The bundled Android app is signed with a test key.
-2. Keep **Open Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
+1. Run `HacksoftBridge-Setup-1.2.3-x64.exe`. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+2. Keep **Open Hacksoft Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
 4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.0.1 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
 5. On the phone, tap **Allow nearby devices and alerts**. Approve the permissions and complete the separate pairing steps below. Tap **Add bridge tile** in Quick Settings if needed.
+
+### Windows installation choices
+
+| Choice | Installation folder | Start menu shortcut |
+| --- | --- | --- |
+| **All users on this PC** | `%ProgramFiles%\Hacksoft Bridge` | **Hacksoft Bridge (all users)** for everyone |
+| **Only my Windows account** | `%LOCALAPPDATA%\Programs\Hacksoft Bridge` | **Hacksoft Bridge** in your Start menu |
+
+Setup asks for administrator approval to install for all users. If approval is declined, confirm installation for your account or cancel. A local installation needs no administrator rights. Changing the scope creates a separate copy. To keep a single copy, uninstall the old one before switching. Close Bridge in other sessions before updating a shared copy.
+
+Each Windows account has its own preferences, startup entry and Bluetooth signing key. The Android app trusts one key at a time. Pairing a different Windows account with the same phone requires changing the trusted computer on that phone. Windows manages Wi-Fi profiles separately.
+
+For unattended setup, `/S` installs for the current account. Run `/S /ALLUSERS` from an elevated process to install for all users. Silent setup exits with code 740 if elevation is required or 2 if Bridge is running in the current session.
 
 Use **Settings → Run setup wizard** to repeat setup. **Settings → Start with Windows** changes the sign-in preference. Save to apply the change. The tray icon can be under the taskbar arrow.
 
@@ -80,9 +94,19 @@ To stop automatic activation, disable or delete **Hacksoft Bridge Hotspot** in S
 
 If Android cannot confirm sharing, check the phone or Samsung routine history. Allow at least 10 seconds between phone requests. Check Windows Wi-Fi, location access and the saved profile if discovery fails. Connecting can switch the active PC network and use mobile data. Turn off sharing on the phone when finished.
 
-## Windows tools
+Windows may show its location indicator while Bridge is in the tray. Bridge checks nearby Wi-Fi networks and the connected profile to update the tray icon. Windows treats those checks as [location access](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes). Bridge does not request GPS coordinates. Blocking location access can prevent automatic Wi-Fi detection and connection.
 
-These features are in the current Windows source build. The original preview download has the Bluetooth controls only.
+## Reconnect at sign-in
+
+1. Pair the apps, keep the bridge enabled on both devices and test **Request mobile hotspot** once. Save the hotspot network in Windows. If necessary, select its profile in **Settings**. Choosing **Turn on phone hotspot only** disables automatic reconnection.
+2. In **Settings** or the setup wizard, select **Start with Windows**, then **Turn on the phone hotspot and connect Wi-Fi at sign-in**. This can switch the PC to mobile data.
+3. If the phone already accepts wireless ADB from this PC, you can also select **Reconnect ADB after Wi-Fi connects**. Save your choices. Both reconnection options are off by default.
+
+Windows starts Bridge in the tray when you sign in. If the trusted phone connects over Bluetooth within two minutes, Bridge requests the hotspot once. It uses a saved Wi-Fi profile and waits for the phone gateway. For ADB it checks existing connections and advertised ports on that gateway, then uses port 5555 if no port was found. The phone must already allow debugging. Bridge does not enable debugging, accept a pairing prompt, start mirroring or start recording for you.
+
+Opening Bridge normally leaves Wi-Fi unchanged. If the phone was unavailable, check the status in the main window and use **Request mobile hotspot**. Use **ADB & screen mirror** to connect ADB manually.
+
+## Windows tools
 
 ### First-time setup
 
@@ -195,6 +219,6 @@ The phone saves the approved computer’s name, Bluetooth address and public key
 
 ## Updates and removal
 
-* **Windows** — Select **Exit** in the tray before updating or uninstalling. Run the installer again to update. To remove an installed copy, open **Settings → Apps → Installed apps → Hacksoft Bridge → Uninstall** in Windows. The uninstaller removes the shortcut and the installed app’s startup entry. It keeps pairing, preferences, Platform-Tools, screenshots, logs and the Android app. Use **Forget** first to remove pairing. For a portable copy, clear **Start with Windows** and save before deleting or moving the EXE.
+* **Windows** — Run the installer again to update. Both the installer and uninstaller offer to close Bridge. If another Bridge dialog is open, finish that task and close the dialog, then retry. Setup waits for Bridge to exit. Silent setup stops if the app is running. To remove an installed copy, open **Settings → Apps → Installed apps → Hacksoft Bridge → Uninstall** in Windows. The uninstaller removes the shortcut and the matching startup entry in the account running removal. For shared installations, other users should clear **Start with Windows** before removal. It keeps pairing, preferences, Platform-Tools, screenshots, logs and the Android app. Use **Forget** first to remove pairing. For a portable copy, clear **Start with Windows** and save before deleting or moving the EXE.
 * **Android** — An update needs a compatible signing key. If Android rejects a differently signed build, first remove access on both devices. Uninstalling the app clears its local settings. Install the new build, grant permissions again and repeat pairing.
 * **Bluetooth** — Removing bridge approval leaves the system Bluetooth pairing in place. Remove that pairing separately in system settings if needed.

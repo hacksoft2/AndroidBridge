@@ -59,6 +59,8 @@
 #define NET_CHOICE 605
 #define NET_OPEN 606
 #define NET_INFO 607
+#define START_HOTSPOT 608
+#define START_ADB 609
 #define IDD_LOGCAT 500
 #define LC_TITLE 501
 #define LC_DEVICE 502

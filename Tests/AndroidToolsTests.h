@@ -59,6 +59,21 @@ void setupWizardTests(){
     try{
         startup::configure(true,path,testKey.c_str());
         check(startup::registered(testKey.c_str())==L"\"C:\\Test Folder\\HacksoftBridge.exe\" --tray");
+        using startup::Restore;
+        check(startup::preference(startup::registered(testKey.c_str()))==Restore::None);
+        for(auto action:{Restore::Wifi,Restore::Adb}){
+            startup::configure(true,path,testKey.c_str(),action);
+            auto entry=startup::registered(testKey.c_str());
+            check(entry==startup::command(path,action)&&startup::preference(entry)==action);
+        }
+        check(startup::parse(L"--tray --adb")==Restore::None);
+        check(startup::parse(L"--setup")==Restore::None);
+        startup::SignIn once{Restore::Adb,120000};
+        check(once.take(3000,true)==Restore::Adb&&once.take(4000,true)==Restore::None);
+        once={Restore::Wifi,120000};
+        check(once.take(120001,true)==Restore::None);
+        once={Restore::Adb,120000};
+        check(once.take(100,false)==Restore::None&&once.take(200,true)==Restore::None);
         startup::configure(false,path,testKey.c_str());
         check(startup::registered(testKey.c_str()).empty());
     }catch(...){RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());throw;}
@@ -67,6 +82,8 @@ void setupWizardTests(){
 void connectionTests(){
     check(connectivityIndex(false,false)==0&&connectivityIndex(true,false)==1);
     check(connectivityIndex(false,true)==2&&connectivityIndex(true,true)==3);
+    check(connectivity::gatewayEndpoint(L"192.0.2.1",{L"192.0.2.11:32123",L"192.0.2.1:34567"})==L"192.0.2.1:34567");
+    check(connectivity::gatewayEndpoint(L"192.0.2.1",{L"192.0.2.1:0",L"192.0.2.2:32123"})==L"192.0.2.1:5555");
     check(connectivity::authorized("one\tdevice\n"));
     check(!connectivity::authorized("one\tunauthorized\ntwo\toffline\nemulator-5554\tdevice\n"));
     check(connectivity::validName(L"Phone Wi-Fi"));
