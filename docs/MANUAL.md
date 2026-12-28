@@ -1,0 +1,122 @@
+# Hacksoft Bridge user manual
+
+**Version 1.0.0 preview 1** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.0.0-preview.1)
+
+Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
+
+[Install](#install) · [Pair](#pair-the-two-apps) · [Connect](#check-the-connection) · [Request the hotspot](#request-the-hotspot) · [Controls](#controls) · [Troubleshooting](#troubleshooting) · [Remove access](#remove-access)
+
+## Install
+
+You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Both must support Bluetooth Classic. Check that your phone can share its mobile data through a Wi-Fi hotspot. Mobile data charges can apply. You do not need Phone Link, ADB, a USB cable or a home Wi-Fi network.
+
+### Verify the downloads
+
+Download `HacksoftBridge.exe`, `HacksoftBridge.apk` and `SHA256.txt` from the same release. To check the files together, open PowerShell in the download folder and run the following commands.
+
+```powershell
+foreach ($file in 'HacksoftBridge.exe', 'HacksoftBridge.apk') {
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    if ((Get-Content -LiteralPath .\SHA256.txt) -notcontains "$hash  $file") {
+        throw "Checksum mismatch for $file"
+    }
+    Write-Host "Verified $file"
+}
+```
+
+If a checksum fails, stop and download the files again from the release page. These hashes check that the files match the release. The Windows preview has no publisher signature. The Android preview uses a debug certificate. Install the preview only if you trust its source.
+
+### Install the apps
+
+1. On Windows, save `HacksoftBridge.exe` in a permanent folder and open it. There is no installer. The app adds a tray icon while it runs.
+2. Transfer `HacksoftBridge.apk` to the phone or download it directly on the phone. Open the file. If Android asks for permission to install apps from that source, review the prompt. You can turn the permission off again after installation. Follow your device policy if installation is restricted.
+3. Open **Hacksoft Bridge** on the phone. Tap **Allow nearby devices and alerts**. The listener needs Nearby devices. Notifications show its status and provide a shortcut if Android requires manual hotspot activation.
+4. Scroll to **Quick Settings**. Tap **Add bridge tile** and confirm. If the tile is already present, keep it. You can also add it through the Quick Settings editor.
+
+## Pair the two apps
+
+Bluetooth pairing and app approval are separate steps. The phone accepts one approved computer at a time.
+
+1. On both devices, turn on Bluetooth. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Select your phone and confirm the system pairing prompts. Skip this step if the devices are already paired.
+2. In the Windows app, click **Refresh**. Select the correct phone. The suffix beside its name is the last part of its Bluetooth address.
+3. Unlock the phone and open Hacksoft Bridge. Under **Trusted computer**, tap **Pair a computer**. Select the PC from the list. This starts a 90-second timer.
+4. Click **Pair** in the Windows app. Keep the phone app open. Compare the three groups of four characters shown on both devices.
+5. If every character matches, tap **Codes match • Approve** on the phone. If the codes differ or you did not start pairing, tap **Reject**.
+
+If the timer expires, start again at step 3. The verification code identifies the PC signing key. You never enter a Wi-Fi password into Hacksoft Bridge.
+
+## Check the connection
+
+The Windows tray icon turns green and the phone shows **Computer connected** after authentication. To test reconnection without interrupting your Internet connection, leave Wi-Fi and the hotspot unchanged.
+
+1. Tap the phone tile once to turn the bridge off. Windows should change from green to amber after it detects the disconnection.
+2. Tap the tile again. The phone should show **Listening** and then **Connected**.
+3. Leave the Windows app running. It waits about 10 seconds between connection attempts. Allow time for Bluetooth to reconnect.
+
+## Request the hotspot
+
+1. Check that the Windows icon is green. Right-click it and select **Request mobile hotspot**. The same command is available in the main window.
+2. Read the result on Windows.
+
+| Result | What to do |
+| --- | --- |
+| Android accepted the request | Open the Windows Wi-Fi list and check for the phone’s network. |
+| Windows asks you to tap a notification | Unlock the phone. Tap **Hotspot request approved** and turn on **Mobile Hotspot**. The notification expires after two minutes. You can also select **Open Mobile Hotspot** in the app. |
+| Windows asks you to wait | Wait at least 10 seconds between requests. |
+
+3. Select the phone’s Wi-Fi network if Windows has not joined it automatically. Enter the hotspot password in Windows if asked. The Wi-Fi network name can differ from the Bluetooth name.
+4. Check that Windows shows the expected Wi-Fi connection. When you finish sharing mobile data, turn off the hotspot in the phone’s settings.
+
+The bridge sends a request to start tethering. It cannot guarantee unattended activation. It leaves Wi-Fi selection, Internet access, ADB and screen mirroring to other tools.
+
+## Controls
+
+### Android Quick Settings
+
+| Action or state | Meaning |
+| --- | --- |
+| Tap | Turn the Bluetooth listener on or off. Before approval, a tap opens setup. Unlock the phone if asked. |
+| Hold | Open Hacksoft Bridge settings. |
+| Off | The phone does not accept requests. |
+| Listening | The listener is on and waiting for the PC. |
+| Connected | The paired computer has authenticated. |
+
+Android chooses the tile colors. The phone shows a service notification while the listener runs. After a phone restart, turn the tile on again.
+
+### Windows tray
+
+| Icon | Status | Action |
+| --- | --- | --- |
+| Gray | Off | Pair a phone or select **Turn on bridge**. |
+| Blue | Verify pairing | Compare the codes on both screens. |
+| Amber | Waiting for phone | Check Bluetooth and the phone tile. |
+| Green | Connected | You can request the hotspot. |
+
+Click the tray icon to open the window. Right-click for commands. If you cannot see it, check the hidden icons under the taskbar arrow. Closing or minimizing the window keeps the app running. **Exit** closes it. When you next open it, the app remembers whether the bridge was enabled.
+
+Turning off either bridge stops communication. Bluetooth and the mobile hotspot keep their current settings.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Phone or PC missing from a list | Verify system Bluetooth pairing. Click **Refresh** on Windows. Reopen **Pair a computer** on the phone. |
+| No matching codes | Cancel the attempt. Check the selected devices and start pairing on the phone first. Complete approval within 90 seconds. |
+| Tile opens the app | Complete pairing. Check Nearby devices permission and turn on Bluetooth. |
+| Amber icon stays on | Bring the devices closer. Check that the listener is on. Allow at least one retry. If the phone restarted, turn the tile on. |
+| Green icon but no Wi-Fi | Check the Windows reply and the phone’s hotspot switch. Green confirms only the Bluetooth link. |
+| No hotspot notification | Allow notifications for Hacksoft Bridge. Tap **Open Mobile Hotspot** or open the phone’s hotspot settings manually. |
+| Android blocks automatic activation | Use the manual switch. Verify that your phone and mobile plan permit tethering. |
+| Approval missing or signing key unavailable | Check the Windows account. If necessary, remove access on both devices and pair again. |
+
+## Remove access
+
+To revoke access immediately, open Hacksoft Bridge on the phone. Tap **Forget this computer** and confirm. On the PC, select **Forget** to remove the saved phone and signing key. Use this procedure before changing computers or if the PC is lost. You can revoke access on the phone without the PC.
+
+The phone saves the approved computer’s name, Bluetooth address and public key. The private signing key stays with the Windows account. Each command uses a new challenge and a signature. Someone who can use your unlocked Windows account can send requests. Lock the PC when you leave it.
+
+## Updates and removal
+
+* **Windows** — Select **Exit** before replacing the EXE. To remove the app and its pairing, use **Forget**, select **Exit**, then delete the EXE.
+* **Android** — An update needs a compatible signing key. If Android rejects a differently signed build, first remove access on both devices. Uninstalling the app clears its local settings. Install the new build, grant permissions again and repeat pairing.
+* **Bluetooth** — Removing bridge approval leaves the system Bluetooth pairing in place. Remove that pairing separately in system settings if needed.

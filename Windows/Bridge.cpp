@@ -1,0 +1,458 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <winsock2.h>
+#include <windows.h>
+#include <ws2bth.h>
+#include <bluetoothapis.h>
+#include <shellapi.h>
+#include <commctrl.h>
+#include <dwmapi.h>
+#include <bcrypt.h>
+#include <ncrypt.h>
+#include <atomic>
+#include <thread>
+#include <vector>
+#include <array>
+#include <string>
+#include <mutex>
+#include <stdexcept>
+#include <algorithm>
+#include "resource.h"
+#pragma comment(lib,"user32")
+#pragma comment(lib,"gdi32")
+#pragma comment(lib,"shell32")
+#pragma comment(lib,"advapi32")
+#pragma comment(lib,"ws2_32")
+#pragma comment(lib,"Bthprops")
+#pragma comment(lib,"bcrypt")
+#pragma comment(lib,"ncrypt")
+#pragma comment(lib,"Dwmapi")
+#pragma comment(lib,"Comctl32")
+#pragma comment(linker,"/manifestdependency:\"type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'\"")
+
+using std::wstring;
+using std::array;
+using std::vector;
+constexpr GUID service={0xf04c84b3,0xeaa3,0x4037,{0x98,0xd6,0x7b,0x9c,0x24,0x70,0xee,0x62}};
+constexpr wchar_t store[]=L"Software\\Hacksoft\\Bridge";
+constexpr wchar_t keyName[]=L"Hacksoft.Bridge.Signing.1";
+constexpr UINT Tray=WM_APP+1, Changed=WM_APP+2, KeyReady=WM_APP+3, Result=WM_APP+4;
+enum State{Off, Waiting, Pairing, Online};
+constexpr const wchar_t* labels[]={L"Off",L"Waiting for phone",L"Verify pairing",L"Connected"};
+constexpr COLORREF colors[]={RGB(107,124,137), RGB(211,122,10), RGB(49,112,199), RGB(0,144,105)};
+static HWND window;
+static NOTIFYICONDATAW tray{};
+static UINT restartMessage;
+static HICON icons[4];
+static HFONT heading,fontCode;
+static HBRUSH background;
+static bool dark;
+static State state=Off;
+static UINT generation=0;
+static std::atomic<UINT> revision{0};
+static std::atomic<bool> running{true},sendHotspot{false};
+static ULONGLONG phone=0;
+static wstring computerCode;
+static std::mutex codeLock;
+static wstring pendingCode;
+static bool active=false;
+static vector<BLUETOOTH_DEVICE_INFO> devices;
+
+void check(bool ok){ if(!ok)throw std::runtime_error("Failed"); }
+array<BYTE,32> sha(BYTE* data,ULONG size){
+    array<BYTE,32> out{};
+    check(BCryptHash(BCRYPT_SHA256_ALG_HANDLE,nullptr,0,data,size,out.data(),32)==0);
+    return out;
+}
+struct Key{
+    NCRYPT_PROV_HANDLE provider{};
+    NCRYPT_KEY_HANDLE handle{};
+    Key()=default;
+    Key(const Key&)=delete;
+    void Open(bool create,bool test=false){
+        check(NCryptOpenStorageProvider(&provider,MS_KEY_STORAGE_PROVIDER,0)==0);
+        auto err=test?NTE_BAD_KEYSET:NCryptOpenKey(provider,&handle,keyName,0,0);
+        if(err==NTE_BAD_KEYSET && create){
+            check(NCryptCreatePersistedKey(provider,&handle,NCRYPT_ECDSA_P256_ALGORITHM,test?nullptr:keyName,0,0)==0);
+            DWORD policy=0;
+            check(NCryptSetProperty(handle,NCRYPT_EXPORT_POLICY_PROPERTY,(PBYTE)&policy,sizeof policy,0)==0);
+            check(NCryptFinalizeKey(handle,0)==0);
+        }else check(err==0);
+    }
+    array<BYTE,64> Pub(){
+        array<BYTE,72> blob{}; DWORD n{};
+        check(NCryptExportKey(handle,0,BCRYPT_ECCPUBLIC_BLOB,nullptr,blob.data(),72,&n,0)==0 && n==72);
+        array<BYTE,64> result{};
+        memcpy(result.data(),blob.data()+sizeof(BCRYPT_ECCKEY_BLOB),64);return result;
+    }
+    wstring Code(){
+        auto pub=Pub(); auto digest=sha(pub.data(),64);
+        wchar_t buf[32]{};
+        swprintf_s(buf,L"%02X%02X  %02X%02X  %02X%02X",digest[0],digest[1],digest[2],digest[3],digest[4],digest[5]);
+        return buf;
+    }
+    array<BYTE,64> Sign(array<BYTE,34>& challenge){
+        auto digest=sha(challenge.data(),34);
+        array<BYTE,64> result{};DWORD n{};
+        check(NCryptSignHash(handle,nullptr,digest.data(),32,result.data(),64,&n,0)==0 && n==64);
+        return result;
+    }
+    ~Key(){if(handle) NCryptFreeObject(handle);if(provider) NCryptFreeObject(provider);}
+};
+vector<BLUETOOTH_DEVICE_INFO> paired(){
+    BLUETOOTH_DEVICE_SEARCH_PARAMS p{};p.dwSize=sizeof p;p.fReturnAuthenticated=TRUE;
+    BLUETOOTH_DEVICE_INFO info{};info.dwSize=sizeof info;
+    vector<BLUETOOTH_DEVICE_INFO> list;
+    auto h=BluetoothFindFirstDevice(&p,&info);
+    if(h){do{ if(info.fAuthenticated)list.push_back(info); }
+        while(BluetoothFindNextDevice(h,&info));BluetoothFindDeviceClose(h);}
+    return list;
+}
+template<typename T> T get(const wchar_t* name,DWORD kind,T fallback){
+    DWORD n=sizeof(T); T v{};
+    return RegGetValueW(HKEY_CURRENT_USER,store,name,kind,nullptr,&v,&n)==ERROR_SUCCESS?v:fallback;
+}
+template<typename T> void save(const wchar_t* name,T value){
+    RegSetKeyValueW(HKEY_CURRENT_USER,store,name,sizeof(T)==8?REG_QWORD:REG_DWORD,&value,sizeof(T));
+}
+struct Link {
+    SOCKET s=INVALID_SOCKET;
+    UINT rev;
+    explicit Link(UINT r):rev(r){}
+    ~Link(){if(s!=INVALID_SOCKET)closesocket(s);}
+    bool current() const {return running && revision==rev;}
+    bool ready(bool write,unsigned ms){
+        auto until=GetTickCount64()+ms;
+        do{
+            check(current());
+            fd_set f,err;FD_ZERO(&f);FD_SET(s,&f);err=f;
+            timeval tv{0,100000};
+            int n=select(0,write?nullptr:&f,write?&f:nullptr,&err,&tv);
+            check(n>=0&&!FD_ISSET(s,&err));
+            if(n) return true;
+        }while(GetTickCount64()<until);
+        return false;
+    }
+    void Open(ULONGLONG address){
+        BLUETOOTH_DEVICE_INFO peer{};peer.dwSize=sizeof peer;peer.Address.ullLong=address;
+        check(BluetoothGetDeviceInfo(nullptr,&peer)==ERROR_SUCCESS && peer.fAuthenticated);
+        s=socket(AF_BTH,SOCK_STREAM,BTHPROTO_RFCOMM);check(s!=INVALID_SOCKET);
+        ULONG yes=TRUE;
+        for (auto opt:{(int)SO_BTH_AUTHENTICATE,(int)SO_BTH_ENCRYPT})
+            check(setsockopt(s,SOL_RFCOMM,opt,(char*)&yes,sizeof yes)==0);
+        u_long nonblock=1;check(ioctlsocket(s,FIONBIO,&nonblock)==0);
+        SOCKADDR_BTH a{};a.addressFamily=AF_BTH;a.btAddr=address;a.serviceClassId=service;a.port=0;
+        if(connect(s,(sockaddr*)&a,sizeof a)!=0){
+            check(WSAGetLastError()==WSAEWOULDBLOCK && ready(true,10000));
+            int code=0,n=sizeof code;
+            check(getsockopt(s,SOL_SOCKET,SO_ERROR,(char*)&code,&n)==0 && code==0);
+        }
+    }
+    void read(BYTE* p,int len,unsigned ms=12000){
+        auto until=GetTickCount64()+ms;
+        while(len>0){
+            auto now=GetTickCount64();check(now<until && ready(false,(unsigned)(until-now)));
+            int n=recv(s,(char*)p,len,0);check(n>0);p+=n;len-=n;
+        }
+    }
+    void write(BYTE* p,int len){
+        while(len>0){check(ready(true,3000));int n=send(s,(char*)p,len,0);check(n>0);p+=n;len-=n;}
+    }
+};
+void worker(UINT rev,ULONGLONG address,bool pairing){
+    try{
+        Key key;key.Open(pairing);
+        {
+            auto code=key.Code();
+            std::lock_guard<std::mutex> lock(codeLock);
+            if(revision!=rev || !running)return;
+            pendingCode=code;
+            PostMessage(window,KeyReady,rev,0);
+        }
+        while(running && revision==rev){
+            bool trusted=false;
+            try{
+                Link link(rev);
+                link.Open(address);
+                while(link.current()){
+                    array<BYTE,34> hello{};
+                    link.read(hello.data(),33);
+                    if(hello[0]=='P'){
+                        if(!pairing){PostMessage(window,Result,rev,'D');return;}
+                        hello[33]='P';
+                    }else{
+                        check(hello[0]=='B');
+                        if(trusted){
+                            auto end=GetTickCount64()+10000;
+                            while(GetTickCount64()<end && !sendHotspot){
+                                if(link.ready(false,100))throw std::runtime_error("Link closed");
+                            }
+                        }
+                        hello[33]=trusted && sendHotspot.exchange(false)?'H':'C';
+                    }
+                    auto sig=key.Sign(hello);
+                    link.write(&hello[33],1);
+                    if(hello[33]=='P'){auto pub=key.Pub();link.write(pub.data(),64);}
+                    link.write(sig.data(),64);
+                    BYTE reply=0;
+                    link.read(&reply,1,hello[33]=='P'?95000:13500);
+                    if(reply=='D'){PostMessage(window,Result,rev,'D');return;}
+                    if(!trusted){
+                        check(reply==(hello[33]=='P'?'A':'O'));
+                        trusted=true;pairing=false;
+                        PostMessage(window,Changed,rev,Online);
+                    } else if(hello[33]=='H'){
+                        check(reply=='O'||reply=='M'||reply=='R');
+                        PostMessage(window,Result,rev,reply);
+                    } else check(reply=='O');
+                }
+            }catch(...){
+                if(!running || revision!=rev)return;
+                sendHotspot=false;
+                if(pairing) {PostMessage(window,Result,rev,'F');return;}
+                PostMessage(window,Changed,rev,Waiting);
+                for(int i=0;i<100 && revision==rev && running;i++)Sleep(100);
+            }
+        }
+    }catch(...){PostMessage(window,Result,rev,'K');}
+}
+
+HICON drawIcon(COLORREF color){
+    const int n=32;
+    HDC dc=CreateCompatibleDC(nullptr);
+    BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth=n;bi.bmiHeader.biHeight=-n;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biPlanes=1;
+    DWORD* bits=nullptr;
+    HBITMAP b=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,(void**)&bits,nullptr,0);
+    DWORD maskbits[n]{};
+    for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+        int r=(2*x-31)*(2*x-31)+(2*y-31)*(2*y-31);
+        bool rib=(y>=9&&y<=23&&((x>=7&&x<=9)||(x>=22&&x<=24)))||
+                 (y>=19&&y<=21&&x>=5&&x<=26)||
+                 (x>=9&&x<=22&&abs(y-(16-(x-16)*(x-16)/9))<=1);
+        DWORD rgb=(GetRValue(color)<<16)|(GetGValue(color)<<8)|GetBValue(color);
+        bits[y*n+x]=r>945?0:((rib||r>851)?0xffffffff:(0xff000000|rgb));
+    }
+    HBITMAP m=CreateBitmap(n,n,1,1,maskbits);
+    ICONINFO ii{TRUE,0,0,m,b};auto icon=CreateIconIndirect(&ii);
+    DeleteObject(m);DeleteObject(b);DeleteDC(dc);return icon;
+}
+void iconUpdate(bool add=false){
+    tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
+    tray.uCallbackMessage=Tray;tray.hIcon=icons[state];
+    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s",labels[state]);
+    if(!Shell_NotifyIcon(add?NIM_ADD:NIM_MODIFY,&tray)&&!add)Shell_NotifyIcon(NIM_ADD,&tray);
+    SendMessage(window,WM_SETICON,ICON_SMALL,(LPARAM)tray.hIcon);
+}
+void detail(const wchar_t* text){SetDlgItemText(window,DETAILS,text);}
+void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);}
+void button(int id,bool on){EnableWindow(GetDlgItem(window,id),on);}
+void apply(State next){
+    state=next;
+    SetDlgItemText(window,STATE,labels[next]);
+    SetDlgItemText(window,POWER,next==Pairing?L"Cancel pairing":active?L"Turn off bridge":L"Turn on bridge");
+    SetDlgItemText(window,TRUST,next==Pairing?L"Compare this code on your phone":L"Computer verification code");
+    SetDlgItemText(window,CODE,computerCode.empty()?L"—":computerCode.c_str());
+    button(DEV,!phone&&!active);button(RESCAN,!phone&&!active);
+    button(PAIR,!phone&&!active&&!devices.empty());button(FORGETPC,phone!=0);
+    button(POWER,phone||active);button(HOTSPOT,next==Online);
+    InvalidateRect(GetDlgItem(window,MARK),nullptr,TRUE);
+    iconUpdate();
+}
+void listPhones(){
+    auto box=GetDlgItem(window,DEV);
+    SendMessage(box,CB_RESETCONTENT,0,0);
+    devices=paired();
+    int preferred=0;
+    for(size_t i=0;i<devices.size();++i){
+        const auto& d=devices[i];
+        wchar_t suffix[18]{};
+        swprintf_s(suffix,L"  ·  %02X:%02X",d.Address.rgBytes[1],d.Address.rgBytes[0]);
+        wstring title=wstring(d.szName)+suffix;
+        SendMessage(box,CB_ADDSTRING,0,(LPARAM)title.c_str());
+        if(d.Address.ullLong==phone||(!phone && wstring(d.szName).find(L"S23")!=wstring::npos))preferred=(int)i;
+    }
+    if(phone&& (devices.empty()||devices[preferred].Address.ullLong!=phone)){
+        preferred=(int)SendMessage(box,CB_ADDSTRING,0,(LPARAM)L"Saved phone · unavailable");
+    }
+    if(!phone && devices.empty())SendMessage(box,CB_ADDSTRING,0,(LPARAM)L"No paired Bluetooth devices");
+    SendMessage(box,CB_SETCURSEL,preferred,0);
+}
+void reset(){
+    revision=++generation;sendHotspot=false;active=false;
+}
+void start(ULONGLONG addr,bool pairing){
+    reset();active=true;
+    if(pairing)computerCode.clear();
+    apply(pairing?Pairing:Waiting);
+    detail(pairing?L"On the phone, choose Pair a computer and select this PC. Approve only if both codes match.":
+        L"Turn on the Hacksoft Bridge tile on your phone. The PC will reconnect automatically.");
+    std::thread(worker,generation,addr,pairing).detach();
+}
+void menu(){
+    POINT pt;GetCursorPos(&pt);SetForegroundWindow(window);
+    HMENU m=CreatePopupMenu();
+    AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Bridge");
+    AppendMenu(m,MF_STRING|(state==Online&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Request mobile hotspot");
+    AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
+    AppendMenu(m,MF_SEPARATOR,0,nullptr);
+    AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
+    auto cmd=TrackPopupMenu(m,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
+    DestroyMenu(m);
+    if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
+}
+void theme(){
+    DWORD light=1,n=sizeof light;
+    RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&n);
+    dark=!light;
+    BOOL value=dark;DwmSetWindowAttribute(window,20,&value,sizeof value);
+    if(background)DeleteObject(background);
+    background=CreateSolidBrush(dark?RGB(18,32,45):RGB(243,248,252));
+    RedrawWindow(window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_ERASE);
+}
+HFONT face(int size){
+    return CreateFontW(-MulDiv(size,GetDpiForWindow(window),72),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+}
+INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
+    if(restartMessage && msg==restartMessage){iconUpdate(true);return TRUE;}
+    switch(msg){
+    case WM_INITDIALOG:{
+        window=h;restartMessage=RegisterWindowMessageW(L"TaskbarCreated");theme();
+        heading=face(16);fontCode=face(14);
+        SendDlgItemMessage(h,HEAD,WM_SETFONT,(WPARAM)heading,0);
+        SendDlgItemMessage(h,CODE,WM_SETFONT,(WPARAM)fontCode,0);
+        for(int i=0;i<4;i++)icons[i]=drawIcon(colors[i]);
+        phone=get<ULONGLONG>(L"Phone",RRF_RT_REG_QWORD,0);
+        listPhones();iconUpdate(true);
+        if(phone&&get<DWORD>(L"On",RRF_RT_REG_DWORD,1))start(phone,false);
+        else {
+            apply(Off);
+            detail(phone?L"Turn on the bridge to reconnect to your phone.":L"In Hacksoft Bridge on your phone, tap Pair a computer and select this PC. Then select the phone here and click Pair.");
+        }
+        return TRUE;
+    }
+    case WM_SETTINGCHANGE:theme();return TRUE;
+    case WM_CTLCOLORDLG:return (INT_PTR)background;
+    case WM_CTLCOLORSTATIC:{
+        auto dc=(HDC)w;SetBkMode(dc,TRANSPARENT);
+        int id=GetDlgCtrlID((HWND)l);
+        SetTextColor(dc,id==CODE?(dark?RGB(100,227,207):RGB(0,107,88)):(dark?RGB(234,243,251):RGB(17,45,63)));
+        return (INT_PTR)background;
+    }
+    case WM_DRAWITEM:{
+        auto d=(DRAWITEMSTRUCT*)l;
+        if(d->CtlID!=MARK)break;
+        FillRect(d->hDC,&d->rcItem,background);
+        int sz=std::min(d->rcItem.right,d->rcItem.bottom);
+        DrawIconEx(d->hDC,0,0,icons[state],sz,sz,0,nullptr,DI_NORMAL);return TRUE;
+    }
+    case KeyReady:{
+        if(w==generation){
+            {std::lock_guard<std::mutex> lock(codeLock);computerCode=pendingCode;}
+            SetDlgItemText(h,CODE,computerCode.c_str());
+        }
+        return TRUE;
+    }
+    case Changed:
+        if(w!=generation)return TRUE;
+        if(l==Online){
+            if(!phone){
+                auto idx=SendDlgItemMessage(h,DEV,CB_GETCURSEL,0,0);
+                if(idx<0||(size_t)idx>=devices.size())return TRUE;
+                phone=devices[(size_t)idx].Address.ullLong;
+                save(L"Phone",phone);save(L"On",DWORD(1));
+            }
+            apply(Online);
+            detail(L"Authenticated Bluetooth connection. You can request the hotspot even when Wi-Fi is off.");
+        }else{
+            apply(Waiting);
+            detail(L"Waiting for a Bluetooth connection. Check the phone tile and keep Bluetooth on. Retrying every 10 seconds.");
+        }
+        return TRUE;
+    case Result:
+        if(w!=generation)return TRUE;
+        if(l=='O'||l=='M'||l=='R'){
+            button(HOTSPOT,true);
+            detail(l=='O'?L"Android accepted the hotspot request. Check the Wi-Fi connection on your PC.":
+                   l=='M'?L"Tap the notification on the phone and turn on Mobile Hotspot. Android did not confirm automatic activation.":
+                   L"Please wait 10 seconds before requesting the hotspot again.");
+            if(!IsWindowVisible(h))show();
+        }else{
+            reset();apply(Off);
+            detail(l=='K'?L"Windows could not open the signing key. Check your Windows account or pair again.":
+                   l=='D'?L"Approval is missing. Forget the computer on the phone and pair both devices again.":
+                   L"Could not pair. On the phone select this PC in Hacksoft Bridge, then click Pair here within 90 seconds.");
+        }
+        return TRUE;
+    case WM_COMMAND:{
+        switch(LOWORD(w)){
+        case RESCAN:listPhones();apply(state);break;
+        case HEAD:show();break;
+        case PAIR:{
+            auto idx=SendDlgItemMessage(h,DEV,CB_GETCURSEL,0,0);
+            if(!active&&!phone&&idx>=0&&(size_t)idx<devices.size())start(devices[(size_t)idx].Address.ullLong,true);
+            break;
+        }
+        case FORGETPC:{
+            if(MessageBoxW(h,L"Remove the saved phone and this Windows account’s signing key? Also forget the computer on the phone.",L"Forget phone",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)break;
+            reset();
+            try {Key key;key.Open(false);if(!NCryptDeleteKey(key.handle,0))key.handle=0;}catch(...){}
+            phone=0;save(L"Phone",phone);computerCode.clear();listPhones();apply(Off);
+            detail(L"Phone removed. Forget this computer on your phone before pairing again.");break;
+        }
+        case POWER:
+            if(active){reset();save(L"On",DWORD(0));apply(Off);detail(L"Bluetooth bridge off on this PC. The phone hotspot is unchanged.");}
+            else if(phone){save(L"On",DWORD(1));start(phone,false);}
+            break;
+        case HOTSPOT:
+            if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))){
+                sendHotspot=true;button(HOTSPOT,false);detail(L"Waiting for a reply from your phone…");
+            }break;
+        case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
+        case QUITAPP:running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);EndDialog(h,0);break;
+        }
+        return TRUE;
+    }
+    case Tray:
+        if(l==WM_LBUTTONUP)show();
+        if(l==WM_RBUTTONUP)menu();
+        return TRUE;
+    case WM_SIZE:if(w==SIZE_MINIMIZED)ShowWindow(h,SW_HIDE);break;
+    case WM_CLOSE:ShowWindow(h,SW_HIDE);return TRUE;
+    }
+    return FALSE;
+}
+int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR argv,int){
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    WSADATA data{};if(WSAStartup(MAKEWORD(2,2),&data))return 2;
+    if(wstring(argv)==L"--self-test"){
+        try{
+            Key key;key.Open(true,true);auto pub=key.Pub();auto code=key.Code();
+            array<BYTE,34> message{};message[0]='B';message[33]='C';
+            check(BCryptGenRandom(nullptr,&message[1],32,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0);
+            auto sig=key.Sign(message);
+            auto hash=sha(message.data(),34);
+            check(!NCryptVerifySignature(key.handle,nullptr,hash.data(),32,sig.data(),64,0));
+            message[33]='H';hash=sha(message.data(),34);
+            check(NCryptVerifySignature(key.handle,nullptr,hash.data(),32,sig.data(),64,0)!=0);
+            check(code.size()==16 && pub.size()==64);
+            Link link(0);
+            SOCKET test=socket(AF_BTH,SOCK_STREAM,BTHPROTO_RFCOMM);check(test!=INVALID_SOCKET);
+            link.s=test; ULONG yes=1;
+            check(setsockopt(test,SOL_RFCOMM,(int)SO_BTH_AUTHENTICATE,(char*)&yes,4)==0);
+            check(setsockopt(test,SOL_RFCOMM,(int)SO_BTH_ENCRYPT,(char*)&yes,4)==0);
+            check(!paired().empty());
+            return 0;
+        }catch(...){return 3;}
+    }
+    auto singleton=CreateMutexW(nullptr,FALSE,L"Local\\Hacksoft.Bridge.Client.1");
+    if(singleton && GetLastError()==ERROR_ALREADY_EXISTS){
+        auto prev=FindWindowW(L"#32770",L"Hacksoft Bridge");
+        if(prev){ShowWindow(prev,SW_RESTORE);SetForegroundWindow(prev);}
+        return 0;
+    }
+    InitCommonControls();
+    auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(IDD_MAIN),nullptr,dialog,0);
+    ExitProcess(result==-1?1:0);
+}

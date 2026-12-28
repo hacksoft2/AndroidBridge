@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>36.0</SupportedOSPlatformVersion>
+    <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
+    <ApplicationId>ca.hacksoft.bridge</ApplicationId>
+    <RootNamespace>Hacksoft.Bridge</RootNamespace>
+    <ApplicationTitle>Hacksoft Bridge</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <PublishAot>true</PublishAot>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AndroidSdkDirectory Condition="Exists('C:\Program Files (x86)\Android\android-sdk')">C:\Program Files (x86)\Android\android-sdk</AndroidSdkDirectory>
+    <JavaSdkDirectory Condition="Exists('C:\Program Files\Android\openjdk\jdk-21.0.13.1')">C:\Program Files\Android\openjdk\jdk-21.0.13.1</JavaSdkDirectory>
+    <AndroidNdkDirectory Condition="Exists('$(LocalAppData)\Android\Sdk\ndk\28.2.13676358')">$(LocalAppData)\Android\Sdk\ndk\28.2.13676358</AndroidNdkDirectory>
+  </PropertyGroup>
+</Project>

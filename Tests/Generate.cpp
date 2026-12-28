@@ -1,0 +1,23 @@
+#include "../Windows/Bridge.cpp"
+#include <cstdio>
+template<size_t N> void hex(const array<BYTE,N>& a){
+    for (auto b:a) printf("%02X",b);
+    puts("");
+}
+int main(){
+    Key key;key.Open(true,true);
+    hex(key.Pub());
+    printf("%ls\n",key.Code().c_str());
+    for (BYTE op : {'P','C','H'}){
+        array<BYTE,34> message{};
+        message[0]=op=='P'?'P':'B';
+        check(BCryptGenRandom(nullptr,&message[1],32,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0);
+        message[33]=op;
+        hex(message);hex(key.Sign(message));
+    }
+    for(const auto& peer:paired()){
+        BLUETOOTH_DEVICE_INFO found{};found.dwSize=sizeof found;found.Address=peer.Address;
+        if(BluetoothGetDeviceInfo(nullptr,&found)!=ERROR_SUCCESS || !found.fAuthenticated) return 4;
+    }
+    return 0;
+}

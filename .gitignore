@@ -1,0 +1,36 @@
+# Local builds, release packages and diagnostic data
+/artifacts*/
+/Binaries/
+/BuildNotes/
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+*.user
+*.suo
+*.log
+*.binlog
+*.tmp
+*.apk
+*.aab
+*.exe
+*.exe.manifest
+*.dll
+*.pdb
+*.obj
+*.res
+/Windows/bridge.ico
+
+# Signing material and machine settings
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.key
+*.pem
+*.snk
+*.mobileprovision
+local.properties
+.env
+.env.*
+*.pubxml*

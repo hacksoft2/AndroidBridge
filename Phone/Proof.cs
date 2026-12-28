@@ -1,0 +1,31 @@
+using System.Security.Cryptography;
+
+namespace Hacksoft.Bridge;
+
+// A fresh server challenge for every message, including the initial pairing.
+// Only public coordinates are sent. The Windows signing key never leaves CNG.
+internal static class Proof
+{
+    internal const string Uuid = "f04c84b3-eaa3-4037-98d6-7b9c2470ee62";
+    internal static string Code(byte[] key)
+    {
+        string s = Convert.ToHexString(SHA256.HashData(key), 0, 6);
+        return $"{s[..4]}  {s[4..8]}  {s[8..12]}";
+    }
+    internal static bool Verify(byte[] key, byte[] challenge, byte command, byte[] signature)
+    {
+        if (key.Length != 64 || challenge.Length != 33 || signature.Length != 64) return false;
+        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H')) return false;
+        try {
+            using var signer = ECDsa.Create(new ECParameters {
+                Curve = ECCurve.NamedCurves.nistP256,
+                Q = new ECPoint { X=key[..32], Y=key[32..] }
+            });
+            byte[] message = new byte[34];
+            challenge.CopyTo(message, 0);
+            message[33] = command;
+            return signer.VerifyData(message, signature, HashAlgorithmName.SHA256,
+                DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        } catch (CryptographicException) { return false; }
+    }
+}

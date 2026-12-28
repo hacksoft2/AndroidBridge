@@ -1,0 +1,46 @@
+#include <windows.h>
+#include "resource.h"
+#pragma code_page(65001)
+BRIDGEICON ICON "bridge.ico"
+IDD_MAIN DIALOGEX 0,0,313,286
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Hacksoft Bridge"
+FONT 10, "Segoe UI", 400, 0, 1
+BEGIN
+    CONTROL "",MARK,"STATIC",SS_OWNERDRAW,14,12,30,26
+    LTEXT "Hacksoft Bridge",HEAD,49,10,250,18
+    LTEXT "Starting…",STATE,50,30,244,16
+    LTEXT "Bluetooth device", -1,16,54,281,12
+    COMBOBOX DEV,16,69,215,100,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Refresh",RESCAN,236,68,61,17
+    PUSHBUTTON "Pair",PAIR,16,94,64,21
+    PUSHBUTTON "Forget",FORGETPC,85,94,64,21
+    PUSHBUTTON "Turn off",POWER,154,94,143,21
+    LTEXT "Pairing code",TRUST,16,126,280,13
+    LTEXT "—",CODE,16,140,280,21
+    LTEXT "",DETAILS,16,166,280,44
+    DEFPUSHBUTTON "Request mobile hotspot",HOTSPOT,16,215,281,23
+    PUSHBUTTON "Hide in tray",HIDEAPP,16,250,134,21
+    PUSHBUTTON "Exit",QUITAPP,157,250,140,21
+END
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904b0"
+  BEGIN
+   VALUE "CompanyName", "Hacksoft"
+   VALUE "FileDescription", "Hacksoft Bluetooth hotspot bridge"
+   VALUE "ProductName", "Hacksoft Bridge"
+   VALUE "ProductVersion", "1.0.0"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+   VALUE "Translation", 0x0409, 1200
+ END
+END

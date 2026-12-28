@@ -1,0 +1,98 @@
+# Hacksoft Bridge
+
+Request your Android phone’s mobile hotspot from a Windows PC over Bluetooth. You can send the request before the PC has Wi-Fi or Internet access.
+
+[Download the preview](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.0.0-preview.1) · [User manual](docs/MANUAL.md) · [Build from source](#build-from-source) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+
+The Windows app runs from a single executable. The Android app has a Quick Settings tile and accepts requests from one approved computer. Pair once by comparing the code on both screens. After that, use the Windows tray icon to request the hotspot.
+
+> **What to expect**
+>
+> The phone asks Android to start Wi-Fi tethering. If Android does not confirm activation, tap the phone notification and turn on **Mobile Hotspot**. You might need to unlock the phone. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The bridge does not join Wi-Fi, start ADB or mirror the screen.
+
+## Get started
+
+| Device | Requirements | Download |
+| --- | --- | --- |
+| PC | Windows 11 x64 and Bluetooth Classic | [HacksoftBridge.exe](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.0.0-preview.1/HacksoftBridge.exe) |
+| Phone | Android 16 (API 36) or later, ARM64, Bluetooth Classic and mobile hotspot support | [HacksoftBridge.apk](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.0.0-preview.1/HacksoftBridge.apk) |
+
+These are preview builds. The EXE has no Windows publisher signature. The APK uses an Android debug certificate. See [download verification](docs/MANUAL.md#verify-the-downloads) and [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.0.0-preview.1/SHA256.txt).
+
+1. Pair the PC and phone in Bluetooth settings. Open Hacksoft Bridge on both devices.
+2. On Android, allow **Nearby devices** and notifications. Tap **Pair a computer** and choose your PC.
+3. Within 90 seconds, select the phone in the Windows app and click **Pair**. Compare all three groups of characters. Approve on the phone only if they match.
+4. When the tray icon turns green, click **Request mobile hotspot**. Check the reply. Connect to the phone’s network from Windows Wi-Fi settings if necessary.
+
+For quick access, tap **Add bridge tile** in the Android app. After pairing, tap the tile to turn the listener on or off. Hold it to open settings. Turning off the bridge leaves the hotspot unchanged.
+
+## Build from source
+
+Use PowerShell 7 on Windows x64. Run the commands from the repository root. Each app builds independently.
+
+```powershell
+git clone https://github.com/hacksoft2/HacksoftBridge.git
+Set-Location HacksoftBridge
+```
+
+### Windows app
+
+Install Visual Studio or Build Tools with the **Desktop development with C++** workload, MSVC x64 tools and a Windows SDK. The build uses C++17, the static C++ runtime and Windows APIs. It finds the tools through `vswhere.exe` and the Windows Kits registry entry.
+
+```powershell
+.\Windows\build.ps1
+```
+
+The output is `Windows\HacksoftBridge.exe`. Close an existing copy in that folder with **Exit** before rebuilding. The build script generates its own icon and resources. Only the EXE is needed to run the app.
+
+### Android app
+
+The phone project uses C# and .NET Native AOT. The Windows build environment used for this preview has the following components.
+
+| Component | Version |
+| --- | --- |
+| .NET SDK and Android workload | 11.0.101 and 37.2.31 |
+| Android SDK platform and Build Tools | API 37 and 37.0.0 |
+| Android NDK | 28.2.13676358 |
+| JDK | 21 |
+
+Install the .NET 11 SDK and Android workload. Use the Android SDK Manager to install the platform, build tools and NDK. If Visual Studio already manages the workload, use Visual Studio Installer to make changes.
+
+```powershell
+dotnet workload list
+# For a standalone .NET SDK without the Android workload
+dotnet workload install android
+```
+
+Set `$ndk` to your NDK directory. The example uses the default Android Studio SDK location on Windows.
+
+```powershell
+$ndk = "$env:LOCALAPPDATA\Android\Sdk\ndk\28.2.13676358"
+$env:Path = "$env:SystemRoot\System32;$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin;$env:Path"
+dotnet publish .\Phone\Hacksoft.Bridge.csproj -c Release --artifacts-path .\artifacts -p:StripSymbols=false -p:UseSharedCompilation=false
+Get-ChildItem .\artifacts\publish -Recurse -Filter '*-Signed.apk'
+```
+
+The expected package is `artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk`. If automatic discovery fails, pass `-p:AndroidSdkDirectory="..."`, `-p:AndroidNdkDirectory="..."` and `-p:JavaSdkDirectory="..."` to the same publish command with your local paths. See [Phone/Hacksoft.Bridge.csproj](Phone/Hacksoft.Bridge.csproj).
+
+Your build uses your local signing identity. A package signed with a different key cannot update the installed preview in place. Read [Updates and removal](docs/MANUAL.md#updates-and-removal) before switching builds. Keep private signing keys outside the repository.
+
+## Run the tests
+
+For both checks, use a Windows PC with Bluetooth enabled and at least one paired device. The second test also requires .NET 11 and the C++ build tools.
+
+```powershell
+$check = Start-Process .\Windows\HacksoftBridge.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+$check.ExitCode
+.\Windows\build.ps1 -Test
+```
+
+Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
+
+## Source and license
+
+- [Windows](Windows) contains the desktop app, Bluetooth client, signing code, tray controls and build script.
+- [Phone](Phone) contains the Android app, Bluetooth listener, Quick Settings tile and signature verifier.
+- [Tests](Tests) contains the C++ and C# compatibility checks.
+
+Hacksoft code and documentation are subject to the [Sustainable Use License 1.0](LICENSE.txt). Review the limits on commercial redistribution before sharing a build. The [.NET runtime](ThirdParty/dotnet) and [.NET for Android](ThirdParty/android) retain their own licenses and notices.

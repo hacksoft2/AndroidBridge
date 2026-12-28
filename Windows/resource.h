@@ -1,0 +1,16 @@
+#define IDD_MAIN 100
+#define MARK 101
+#define HEAD 102
+#define STATE 103
+#define DEV 104
+#define RESCAN 105
+#define PAIR 106
+#define TRUST 107
+#define CODE 108
+#define POWER 109
+#define HOTSPOT 110
+#define DETAILS 111
+#define HIDEAPP 112
+#define FORGETPC 113
+#define QUITAPP 114
+#define BRIDGEICON 201

@@ -1,0 +1,6 @@
+* text=auto eol=lf
+ThirdParty/** -text linguist-vendored
+*.png binary
+*.ico binary
+*.apk binary
+*.exe binary
