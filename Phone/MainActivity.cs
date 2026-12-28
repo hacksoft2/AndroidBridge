@@ -92,7 +92,18 @@ public sealed class MainActivity : Activity
         Text(quick,"Tap the tile to switch the bridge on or off. Hold it to open these settings.",14,Muted);
         ActionButton(quick,"Add bridge tile",AddTile);
         ActionButton(quick,"Open Mobile Hotspot",()=>StartActivity(BridgeService.SettingsIntent()));
-        Text(quick,"If Android blocks automatic activation, tap the hotspot notification to finish.",14,Muted);
+        if(string.Equals(Build.Manufacturer,"samsung",StringComparison.OrdinalIgnoreCase)){
+            var automation=Box(content,C("#FFFFFF","#172838"));
+            Text(automation,"Automatic hotspot",18,Ink,true);
+            Text(automation,"Set up one Samsung routine. Use both filters so only an approved request starts sharing.",14,Muted);
+            Text(automation,"1. In Routines, tap +. Under If, select Notification received.",15,Ink);
+            Text(automation,"2. Select only Hacksoft Bridge. Under Keywords, enter this phrase.",15,Ink);
+            Text(automation,BridgeService.RoutineTrigger,16,Accent,true).SetTextIsSelectable(true);
+            Text(automation,"3. Under Then, select Mobile Hotspot → On. Save the routine.",15,Ink);
+            Text(automation,"Leave bridge notifications on. If your phone lacks either filter, skip this setup.",14,Muted);
+            ActionButton(automation,"Open Modes and Routines",()=>StartActivity(
+                new Intent("com.samsung.android.app.routines.action.SETTINGS").SetPackage("com.samsung.android.app.routines")));
+        } else Text(quick,"If the hotspot does not start, open Mobile Hotspot to check your settings.",14,Muted);
     }
     protected override void OnStart() {base.OnStart(); BridgeService.Changed+=Update;}
     protected override void OnStop() {BridgeService.Changed-=Update;base.OnStop();}

@@ -8,7 +8,9 @@ The Windows app runs from a single executable. The Android app has a Quick Setti
 
 > **What to expect**
 >
-> The phone asks Android to start Wi-Fi tethering. If Android does not confirm activation, tap the phone notification and turn on **Mobile Hotspot**. You might need to unlock the phone. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The bridge does not join Wi-Fi, start ADB or mirror the screen.
+> On a compatible Samsung Galaxy, [set up one automatic routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) so the phone can turn on its hotspot without a tap for each request. The Android 1.0.1 source build checks Wi-Fi tethering before reporting success. The original 1.0.0 preview can still ask for a tap even if Samsung ran the routine.
+>
+> On phones without a matching routine or direct tethering permission, you may need to turn the hotspot on manually. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The bridge does not join Wi-Fi, start ADB or mirror the screen.
 
 ## Get started
 

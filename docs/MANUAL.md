@@ -53,6 +53,21 @@ The Windows tray icon turns green and the phone shows **Computer connected** aft
 2. Tap the tile again. The phone should show **Listening** and then **Connected**.
 3. Leave the Windows app running. It waits about 10 seconds between connection attempts. Allow time for Bluetooth to reconnect.
 
+## Automatic hotspot on Samsung Galaxy
+
+Samsung Modes and Routines can respond to a notification from Hacksoft Bridge. Set up this rule once if your phone offers both the notification filter and the Mobile Hotspot action. The routine acts on a **signed hotspot request**, so you can leave the phone locked during normal use if your device permits it.
+
+1. Open **Settings → Modes and Routines → Routines**. Tap **+**.
+2. Under **If**, select **Notification received**. Samsung can request notification access. This system permission lets Samsung Modes and Routines read notifications from other apps too. Enable it only if you accept that access.
+3. Open **Apps**. Select **Hacksoft Bridge** as the only app. Tap **Done**.
+4. Select **Notification with specific keyword**. Enter `Hotspot request approved` as one phrase, tap **+**, then tap **Done**. Confirm that both the app name and phrase appear under **If**. Do not use **Any notification**. The bridge also sends status messages.
+5. Under **Then**, select **Connections → Mobile Hotspot → On**. Save as **Hacksoft Bridge Hotspot**. Use **On** so repeated requests leave an active hotspot running.
+6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.1. Keep the phone tile on and wait for the green tray icon.
+
+When you can briefly interrupt Wi-Fi, turn off the hotspot, lock the phone and select **Request mobile hotspot** on the PC. Check the Wi-Fi network on the PC. If necessary, check **Routines → History** on the phone. The original 1.0.0 preview does not wait for Samsung to finish. Version 1.0.1 checks for a Wi-Fi tethering interface for up to about 11 seconds. A timeout means the app could not verify the result.
+
+To stop automatic activation, disable or delete **Hacksoft Bridge Hotspot** in Samsung Routines. You can also revoke notification access from Samsung Modes and Routines if no other routines need it. Turning off the bridge tile stops further requests.
+
 ## Request the hotspot
 
 1. Check that the Windows icon is green. Right-click it and select **Request mobile hotspot**. The same command is available in the main window.
@@ -61,7 +76,7 @@ The Windows tray icon turns green and the phone shows **Computer connected** aft
 | Result | What to do |
 | --- | --- |
 | Android accepted the request | Open the Windows Wi-Fi list and check for the phone’s network. |
-| Windows asks you to tap a notification | Unlock the phone. Tap **Hotspot request approved** and turn on **Mobile Hotspot**. The notification expires after two minutes. You can also select **Open Mobile Hotspot** in the app. |
+| Windows asks you to tap a notification | Check Wi-Fi and Samsung routine history first. If sharing is off, check the trigger filters and notification access. For manual operation, select **Open Mobile Hotspot** in the phone app. |
 | Windows asks you to wait | Wait at least 10 seconds between requests. |
 
 3. Select the phone’s Wi-Fi network if Windows has not joined it automatically. Enter the hotspot password in Windows if asked. The Wi-Fi network name can differ from the Bluetooth name.
@@ -106,7 +121,7 @@ Turning off either bridge stops communication. Bluetooth and the mobile hotspot 
 | Amber icon stays on | Bring the devices closer. Check that the listener is on. Allow at least one retry. If the phone restarted, turn the tile on. |
 | Green icon but no Wi-Fi | Check the Windows reply and the phone’s hotspot switch. Green confirms only the Bluetooth link. |
 | No hotspot notification | Allow notifications for Hacksoft Bridge. Tap **Open Mobile Hotspot** or open the phone’s hotspot settings manually. |
-| Android blocks automatic activation | Use the manual switch. Verify that your phone and mobile plan permit tethering. |
+| Android blocks automatic activation | On compatible Galaxy phones, configure the routine above. Otherwise, check the manual switch and mobile plan. |
 | Approval missing or signing key unavailable | Check the Windows account. If necessary, remove access on both devices and pair again. |
 
 ## Remove access

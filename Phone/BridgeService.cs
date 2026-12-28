@@ -46,7 +46,7 @@ public sealed class BridgeService : Service
     TaskCompletionSource<bool>? confirmation;
     readonly CancellationTokenSource lifetime=new();
     NotificationManager Alerts => (NotificationManager)GetSystemService(NotificationService)!;
-    const string Listener="bridge", Requests="hotspot";
+    const string Listener="bridge", Requests="hotspot", Automation="automation";
     public override IBinder? OnBind(Intent? intent)=>null;
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId) {
         if (Current!=null) return StartCommandResult.NotSticky;
@@ -57,6 +57,7 @@ public sealed class BridgeService : Service
         try {
             Alerts.CreateNotificationChannel(new NotificationChannel(Listener,"Bluetooth bridge",NotificationImportance.Low));
             Alerts.CreateNotificationChannel(new NotificationChannel(Requests,"Hotspot requests",NotificationImportance.Default));
+            Alerts.CreateNotificationChannel(new NotificationChannel(Automation,"Automatic hotspot",NotificationImportance.Low));
             StartForeground(41,Notice("Starting Bluetooth…"),ForegroundService.TypeConnectedDevice);
             if (candidate.Length>0 && Trusted(this).Length>0) throw new InvalidOperationException();
             _=Task.Run(Listen);
@@ -86,7 +87,7 @@ public sealed class BridgeService : Service
         }
         CloseSocket(connection);
         try {server?.Close();} catch(Exception){}
-        try {Alerts.Cancel(42);} catch(Exception){}
+        try {Alerts.Cancel(42); Alerts.Cancel(43);} catch(Exception){}
         if(Current==this) Current=null;
     }
     void Shutdown(string reason) {
@@ -190,36 +191,100 @@ public sealed class BridgeService : Service
         }
     }
 
+    // This string is also the Samsung routine's filter. Never use it in service
+    // status messages, pairing, or any notification without a signed H request.
+    internal const string RoutineTrigger="Hotspot request approved";
+    sealed class WifiState : Java.Lang.Object,TetheringManager.ITetheringEventCallback {
+        internal readonly TaskCompletionSource<bool> Initial=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource<bool> Active=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void OnTetheredInterfacesChanged(ICollection<TetheringInterface> interfaces) {
+            bool wifi=interfaces.Any(i=>(int)i.Type==(int)TetheringManagerTetheringType.Wifi);
+            if(wifi) Active.TrySetResult(true);
+            Initial.TrySetResult(wifi);
+        }
+    }
     sealed class TetherResult : Java.Lang.Object,TetheringManager.IStartTetheringCallback {
-        internal readonly TaskCompletionSource<bool> Done=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public void OnTetheringStarted()=>Done.TrySetResult(true);
-        public void OnTetheringFailed(int error)=>Done.TrySetResult(false);
+        internal readonly TaskCompletionSource<int> Done=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void OnTetheringStarted()=>Done.TrySetResult(0);
+        public void OnTetheringFailed(int error)=>Done.TrySetResult(error);
     }
     long lastRequest=-60000;
+    byte ConfirmHotspot() {
+        try { Alerts.Cancel(42); Alerts.Cancel(43); } catch(Exception){}
+        Report("Wi-Fi hotspot is on");
+        return (byte)'O';
+    }
+    bool SendTrigger() {
+        try {
+            if(stopped || !Alerts.AreNotificationsEnabled() ||
+               Alerts.GetNotificationChannel(Automation)?.Importance==NotificationImportance.None)return false;
+            Alerts.Cancel(42);
+            Alerts.Cancel(43);
+            var note=new Notification.Builder(this,Automation).SetSmallIcon(Resource.Drawable.bridge)!
+                .SetContentTitle(RoutineTrigger)!.SetContentText(RoutineTrigger+" · Starting Wi-Fi sharing")!
+                .SetVisibility(NotificationVisibility.Private)!.SetTimeoutAfter(12000)!.Build();
+            lock(gate){
+                if(stopped)return false;
+                Alerts.Notify(42,note!);
+            }
+            return true;
+        }catch(Exception){return false;}
+    }
     async Task<byte> RequestHotspot() {
         if(stopped)return (byte)'D';
         if(SystemClock.ElapsedRealtime()-lastRequest<10000)return (byte)'R';
         lastRequest=SystemClock.ElapsedRealtime();
+        var watch=new WifiState();
+        TetheringManager? manager=null;
+        bool registered=false,signal=false;
+        string reason="Tethering service unavailable";
+        // Allow the PC to receive the reply within its 13.5 second read timeout.
+        long until=lastRequest+11000;
         try {
-            var mgr=(TetheringManager?)GetSystemService(Java.Lang.Class.FromType(typeof(TetheringManager)));
-            var req=new TetheringManager.TetheringRequest.Builder((int)TetheringManagerTetheringType.Wifi).Build();
-            var cb=new TetherResult();
-            if(mgr!=null && !stopped) {
-                mgr.StartTethering(req!,MainExecutor!,cb);
-                if(await cb.Done.Task.WaitAsync(TimeSpan.FromSeconds(7),lifetime.Token)) {
-                    Report("Android accepted the hotspot request"); return (byte)'O';
+            try {
+                manager=(TetheringManager?)GetSystemService(Java.Lang.Class.FromType(typeof(TetheringManager)));
+                if(manager!=null){
+                    manager.RegisterTetheringEventCallback(MainExecutor!,watch);
+                    registered=true;
+                    if(await watch.Initial.Task.WaitAsync(TimeSpan.FromMilliseconds(1000),lifetime.Token))
+                        return ConfirmHotspot();
                 }
+            } catch(Exception ex){ reason="Status check: "+ex.GetType().Name; }
+            if(stopped)return (byte)'D';
+            if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
+            if(manager!=null){
+                try{
+                    var req=new TetheringManager.TetheringRequest.Builder((int)TetheringManagerTetheringType.Wifi).Build();
+                    var cb=new TetherResult();
+                    manager.StartTethering(req!,MainExecutor!,cb);
+                    int result=await cb.Done.Task.WaitAsync(TimeSpan.FromMilliseconds(1600),lifetime.Token);
+                    reason=result==0 ? "Start accepted, waiting for Wi-Fi" : "Android tethering error "+result;
+                    if(result==0 && registered)
+                        await Task.WhenAny(watch.Active.Task,Task.Delay(1500,lifetime.Token));
+                }catch(Exception ex){ reason="Direct start: "+ex.GetType().Name; }
             }
-        } catch(Exception){}
+            if(stopped)return (byte)'D';
+            if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
+            signal=SendTrigger();
+            Report(signal ? "Waiting for the hotspot" : "Check notification access");
+            long left=until-SystemClock.ElapsedRealtime();
+            if(registered && left>0)
+                await Task.WhenAny(watch.Active.Task,Task.Delay((int)left,lifetime.Token));
+            if(stopped)return (byte)'D';
+            if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
+        } finally {
+            if(registered)try{manager!.UnregisterTetheringEventCallback(watch);}catch(Exception){}
+        }
         if(stopped)return (byte)'D';
-        Report("Open Mobile Hotspot to finish");
+        Report(!signal ? "Allow hotspot notifications" :
+            !registered ? "Cannot read Wi-Fi tethering status" : "Hotspot unconfirmed · "+reason);
         try {
             var open=PendingIntent.GetActivity(this,2,SettingsIntent(),PendingIntentFlags.Immutable);
             var note=new Notification.Builder(this,Requests).SetSmallIcon(Resource.Drawable.bridge)!
-                .SetContentTitle("Hotspot request approved")!.SetContentText("Tap to open Mobile Hotspot and turn it on.")!
+                .SetContentTitle("Hotspot not confirmed")!.SetContentText("Check your routine or tap for Mobile Hotspot settings.")!
                 .SetAutoCancel(true)!.SetVisibility(NotificationVisibility.Private)!.SetTimeoutAfter(120000)!
                 .SetContentIntent(open)!.Build();
-            if(!stopped)Alerts.Notify(42,note!);
+            if(!stopped)Alerts.Notify(43,note!);
         }catch(Exception){}
         return (byte)'M';
     }

@@ -7,8 +7,8 @@
     <ApplicationId>ca.hacksoft.bridge</ApplicationId>
     <RootNamespace>Hacksoft.Bridge</RootNamespace>
     <ApplicationTitle>Hacksoft Bridge</ApplicationTitle>
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <PublishAot>true</PublishAot>
     <Nullable>enable</Nullable>
