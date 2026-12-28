@@ -1,12 +1,16 @@
-# HacksoftBridge for PowerShell
+# HacksoftAndroidBridge for PowerShell
 
 Use 64-bit PowerShell 7.2 or later on Windows 11 x64. This module uses the same native DLL as the Windows desktop app. Each package includes its own copy. Both use the same settings for the current Windows account. Connect ADB over USB or Wi-Fi without opening the GUI. To ask the phone to turn on its hotspot, keep the desktop app connected over Bluetooth. Join the phone hotspot once in Windows and save the profile in Bridge Settings.
 
-Extract the PowerShell ZIP. Open PowerShell in the folder that contains the extracted `HacksoftBridge` folder.
+## Install or migrate
+
+The module was previously called `HacksoftBridge`. Install `HacksoftAndroidBridge` once under its new name. The nine command names and shared Windows settings are unchanged. Use a new PowerShell session to avoid an older imported module. For a registered repository, specify its name when installing. After installation, use `Update-Module HacksoftAndroidBridge` for package updates.
+
+For a portable installation, extract the PowerShell ZIP. Open PowerShell in the folder that contains the extracted `HacksoftAndroidBridge` folder.
 
 ```powershell
-Import-Module .\HacksoftBridge\HacksoftBridge.psd1
-Get-Command -Module HacksoftBridge
+Import-Module .\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1
+Get-Command -Module HacksoftAndroidBridge
 Get-ADBDevice
 Connect-ADB
 Connect-ADB -Mode USB
@@ -36,15 +40,15 @@ Stop-ADBMirror
 
 Use `-Record .\capture.mp4` or a new MKV path for recording. Rechecking the crop restarts the mirror and requires a session without recording. `-ScreenOff` requires control. Run `Get-Help Start-ADBMirror -Full` for the available parameters. Mirror commands control the session started from this PowerShell process. They leave GUI mirrors alone.
 
-The module has its own commands. It does not replace your script files or use Phone Link automation. If an existing script is on PATH, installing the module alone can leave the script first. Run `Import-Module HacksoftBridge` in each session, or put that line in your PowerShell profile after installation. Run `Get-Command Connect-ADB, Connect-Hotspot -All` to see the order. You can also use `HacksoftBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
+The module has its own commands. It does not replace your script files or use Phone Link automation. If an existing script is on PATH, installing the module alone can leave the script first. Run `Import-Module HacksoftAndroidBridge` in each session, or put that line in your PowerShell profile after installation. Run `Get-Command Connect-ADB, Connect-Hotspot -All` to see the order. You can also use `HacksoftAndroidBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
 
 [Project, build instructions and license](https://github.com/hacksoft2/HacksoftBridge)
 
 ## Offline help
 
-English help is included. Run `Update-Help -Module HacksoftBridge -UICulture en-GB -Force` to refresh it from the [public help feed](https://hacksoft2.github.io/powershell-module-help/). The feed also supports en-US and en-CA. Use `Get-Help HacksoftBridge\Connect-ADB -Full` if a script with the same name is on PATH.
+English help is included. Run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh it from the [public help feed](https://hacksoft2.github.io/powershell-module-help/). The feed supports en-GB, en-US and en-CA. For another language, add `-UICulture en-US`. `Update-Help` with the old name can report an error if an earlier version lacks a help URI. Check the new module with `Get-Module -ListAvailable HacksoftAndroidBridge | Select-Object Version, HelpInfoUri`. Use `Get-Help HacksoftAndroidBridge\Connect-ADB -Full` if a script with the same name is on PATH.
 
-Run `Get-Help HacksoftBridge\Connect-ADB -Full` for connection modes, examples and mirror options. Use `Get-Help Start-ADBMirror -Parameter AutoTrim` for a single mirror option. The six commands that change a connection or mirror accept `-WhatIf` to preview the action and `-Confirm` to ask before it runs.
+Run `Get-Help HacksoftAndroidBridge\Connect-ADB -Full` for connection modes, examples and mirror options. Use `Get-Help Start-ADBMirror -Parameter AutoTrim` for a single mirror option. The six commands that change a connection or mirror accept `-WhatIf` to preview the action and `-Confirm` to ask before it runs.
 
 ## Command reference
 

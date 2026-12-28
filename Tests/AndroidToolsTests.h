@@ -208,7 +208,7 @@ void automationTests(){
     RegDeleteTreeW(HKEY_CURRENT_USER,registry.c_str());
     auto guide=manual::load();
     check(guide.size()>25);
-    for(auto title:{L"Android · Use more than one PC",L"PowerShell · HacksoftBridge for PowerShell",L"Troubleshooting"})
+    for(auto title:{L"Android · Use more than one PC",L"PowerShell · HacksoftAndroidBridge for PowerShell",L"Troubleshooting"})
         check(std::any_of(guide.begin(),guide.end(),[&](const auto& t){return t.title==title&&!t.body.empty();}));
     notices::Changes events;
     notices::Links adb;

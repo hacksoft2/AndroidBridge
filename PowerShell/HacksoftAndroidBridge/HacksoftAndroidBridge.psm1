@@ -1,10 +1,10 @@
-using namespace Hacksoft.Bridge.V150
+using namespace Hacksoft.AndroidBridge.V150
 using namespace System.Management.Automation
 
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Hacksoft Android Bridge requires PowerShell 7.2 or later for Windows x64.'
 }
-if (!('Hacksoft.Bridge.V150.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
+if (!('Hacksoft.AndroidBridge.V150.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
 [Native]::Initialize((Resolve-Path -LiteralPath "$PSScriptRoot\HacksoftBridge.Core.dll" -ErrorAction Stop).ProviderPath)
 
 function Invoke-Bridge {
@@ -114,7 +114,7 @@ function Connect-Hotspot {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$HotspotProfile,
         [switch]$WiFiOnly
     )
@@ -180,9 +180,9 @@ function Start-ADBMirror {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$DeviceSerial,
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$DeviceModel,
         [switch]$AudioOnPC, [switch]$ViewOnly, [switch]$ScreenOff,
         [switch]$FitHeight, [switch]$AutoTrim, [switch]$Fullscreen, [switch]$Borderless,
@@ -254,11 +254,11 @@ function Connect-ADB {
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [ValidateSet('Auto','USB','Wireless','Hotspot')][string]$Mode = 'Auto',
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$DeviceSerial,
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$DeviceModel,
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$HotspotProfile,
         [ValidateNotNullOrEmpty()][string]$Endpoint,
         [switch]$RequestHotspot,
@@ -312,7 +312,7 @@ function Disconnect-ADB {
     [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory,ValueFromPipelineByPropertyName)]
-        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftBridge) { Complete-BridgeValue @args } $p $w})]
+        [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$DeviceSerial
     )
     process {

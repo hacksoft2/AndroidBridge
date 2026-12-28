@@ -1,7 +1,7 @@
 @{
-    RootModule = 'HacksoftBridge.psm1'
+    RootModule = 'HacksoftAndroidBridge.psm1'
     ModuleVersion = '1.5.0'
-    GUID = '102e93cc-3934-4dcd-9783-3736afee94f6'
+    GUID = '3a5620a3-7a41-4006-937e-6a324365465f'
     Author = 'Hacksoft'
     CompanyName = 'Hacksoft'
     Copyright = 'Copyright Hacksoft'
@@ -20,7 +20,7 @@
             Tags = @('Windows','Android','ADB','scrcpy','Hotspot','Bluetooth')
             LicenseUri = 'https://hacksoft2.github.io/powershell-module-help/licenses/Sustainable-Use-1.0.txt'
             ProjectUri = 'https://github.com/hacksoft2/HacksoftBridge'
-            ReleaseNotes = 'Full offline command help and shared settings under HKCU\Software\Hacksoft\Android Bridge. Bluetooth requests require the paired desktop application.'
+            ReleaseNotes = 'New module name with the same nine commands and its own Update-Help feed. Bluetooth requests require the paired desktop application.'
         }
     }
 }

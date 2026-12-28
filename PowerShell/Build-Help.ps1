@@ -7,8 +7,8 @@ param(
     [version]$HelpVersion = '1.5.0.0'
 )
 $ErrorActionPreference = 'Stop'
-$manifest = Import-PowerShellDataFile "$ModulePath\HacksoftBridge.psd1"
-$source = Join-Path $PSScriptRoot 'HacksoftBridge\HacksoftBridge.psm1'
+$manifest = Import-PowerShellDataFile "$ModulePath\HacksoftAndroidBridge.psd1"
+$source = Join-Path $PSScriptRoot 'HacksoftAndroidBridge\HacksoftAndroidBridge.psm1'
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($source,[ref]$null,[ref]$null)
 $functions = $ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst]}, $false)
 function ConvertTo-HelpXml([string]$Value) { [Security.SecurityElement]::Escape($Value.Trim()) }
@@ -69,8 +69,8 @@ $commands
 "@
 $null = [xml]$xml
 $cultures = 'en-US','en-GB','en-CA'
-$file = 'HacksoftBridge.psm1-Help.xml'
-$prefix = "HacksoftBridge_$($manifest.GUID)"
+$file = 'HacksoftAndroidBridge.psm1-Help.xml'
+$prefix = "HacksoftAndroidBridge_$($manifest.GUID)"
 if ($FeedPath) { $null = New-Item -ItemType Directory -Path $FeedPath -Force }
 $entries = foreach ($culture in $cultures) {
     $dir = Join-Path $ModulePath $culture

@@ -1,33 +1,54 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param([switch]$Live)
+param([switch]$Live, [switch]$OnlineHelp)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = (Test-ModuleManifest "$root\PowerShell\HacksoftBridge\HacksoftBridge.psd1").Version
+$version = (Test-ModuleManifest "$root\PowerShell\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1").Version
 $dir = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 $null = New-Item -ItemType Directory -Path $dir
 try {
-    Expand-Archive -LiteralPath "$root\Binaries\HacksoftBridge-PowerShell-$version-x64.zip" -DestinationPath $dir
-    [IO.Compression.ZipFile]::ExtractToDirectory("$root\Binaries\HacksoftBridge.$version.nupkg","$dir\package")
-    $module = "$dir\HacksoftBridge"
-    foreach ($file in 'HacksoftBridge.Core.dll','HacksoftBridge.psm1','Native.cs','HacksoftBridge.psd1','LICENSE.txt','README.md',
-        'en-GB\HacksoftBridge.psm1-Help.xml','en-US\HacksoftBridge.psm1-Help.xml','en-CA\HacksoftBridge.psm1-Help.xml') {
+    Expand-Archive -LiteralPath "$root\Binaries\HacksoftAndroidBridge-PowerShell-$version-x64.zip" -DestinationPath $dir
+    [IO.Compression.ZipFile]::ExtractToDirectory("$root\Binaries\HacksoftAndroidBridge.$version.nupkg","$dir\package")
+    $module = "$dir\HacksoftAndroidBridge"
+    foreach ($file in 'HacksoftBridge.Core.dll','HacksoftAndroidBridge.psm1','Native.cs','HacksoftAndroidBridge.psd1','LICENSE.txt','README.md',
+        'en-GB\HacksoftAndroidBridge.psm1-Help.xml','en-US\HacksoftAndroidBridge.psm1-Help.xml','en-CA\HacksoftAndroidBridge.psm1-Help.xml') {
         if ((Get-FileHash "$module\$file").Hash -ne (Get-FileHash "$dir\package\$file").Hash) { throw "Package mismatch for $file" }
     }
     if ((Get-FileHash "$module\HacksoftBridge.Core.dll").Hash -ne (Get-FileHash "$root\Windows\HacksoftBridge.Core.dll").Hash) {
         throw 'Desktop and module libraries differ.'
+    }
+    if ($OnlineHelp) {
+        # Verify the unqualified module version and help discovery without touching installed help.
+        $checkScript = Join-Path $dir 'UpdateCheck.ps1'
+        @'
+$ErrorActionPreference = 'Stop'
+$env:PSModulePath = "$PSScriptRoot;$PSHOME\Modules"
+$module = Get-Module -ListAvailable HacksoftAndroidBridge
+if (@($module).Count -ne 1 -or $module.ModuleBase -ne "$PSScriptRoot\HacksoftAndroidBridge" -or !$module.HelpInfoUri) {
+    throw 'Expected one temporary module with its help feed.'
+}
+$file = Join-Path $module.ModuleBase 'en-GB\HacksoftAndroidBridge.psm1-Help.xml'
+Move-Item -LiteralPath $file -Destination "$PSScriptRoot\original.xml"
+Update-Help -Module HacksoftAndroidBridge -Scope AllUsers -UICulture en-GB -Force
+if (!(Test-Path $file) -or ([xml](Get-Content -Raw $file)).SelectNodes('/*/*[local-name()="command"]').Count -ne 9) {
+    throw 'The public feed did not restore all nine commands.'
+}
+'Public help check passed.'
+'@ | Set-Content -LiteralPath $checkScript
+        & "$PSHOME\pwsh.exe" -NoProfile -NonInteractive -File $checkScript
+        if ($LASTEXITCODE) { throw 'Online help check failed.' }
     }
     # Exit the child session before deleting its loaded DLL.
     $script = Join-Path $dir 'Checks.ps1'
     @'
 param([switch]$Live)
 $ErrorActionPreference = 'Stop'
-Import-Module "$PSScriptRoot\HacksoftBridge\HacksoftBridge.psd1" -Force
-if (@(Get-Command -Module HacksoftBridge).Count -ne 9) { throw 'Incorrect command list.' }
+Import-Module "$PSScriptRoot\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1" -Force
+if (@(Get-Command -Module HacksoftAndroidBridge).Count -ne 9) { throw 'Incorrect command list.' }
 # Qualify help names so older .ps1 files on PATH cannot supply their help.
-foreach ($command in Get-Command -Module HacksoftBridge) {
-    $help = Get-Help "HacksoftBridge\$($command.Name)" -Full
+foreach ($command in Get-Command -Module HacksoftAndroidBridge) {
+    $help = Get-Help "HacksoftAndroidBridge\$($command.Name)" -Full
     if (!$help.description -or !$help.examples.example -or !$help.inputTypes.inputType -or !$help.returnValues.returnValue) {
         throw "Incomplete help for $command"
     }
@@ -37,8 +58,8 @@ foreach ($command in Get-Command -Module HacksoftBridge) {
         if (!$entry.description.text) { throw "Missing help for $command -$name" }
     }
 }
-$connectHelp = Get-Help HacksoftBridge\Connect-ADB -Full | Out-String -Width 230
-foreach ($option in (Get-Help HacksoftBridge\Start-ADBMirror -Full).parameters.parameter.name) {
+$connectHelp = Get-Help HacksoftAndroidBridge\Connect-ADB -Full | Out-String -Width 230
+foreach ($option in (Get-Help HacksoftAndroidBridge\Start-ADBMirror -Full).parameters.parameter.name) {
     if ($option -notin 'DeviceSerial','DeviceModel','WhatIf','Confirm' -and !$connectHelp.Contains("-$option ")) {
         throw "Missing documentation for -StartScrcpy -$option"
     }

@@ -16,13 +16,13 @@ In the main window or tray menu, select **User manual**. Search for a term such 
 
 ### Verify the downloads
 
-Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
+For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases/tag/powershell-v1.5.0). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
 certutil -hashfile Hacksoft-Android-Bridge-Setup-1.5.0-x64.exe SHA256
 certutil -hashfile HacksoftBridge-Portable-1.5.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge-PowerShell-1.5.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge.1.5.0.nupkg SHA256
+certutil -hashfile HacksoftAndroidBridge-PowerShell-1.5.0-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge.1.5.0.nupkg SHA256
 certutil -hashfile HacksoftBridge-1.1.0.apk SHA256
 type SHA256.txt
 ```
@@ -268,7 +268,7 @@ On first use, the app renames the previous `HKCU\Software\Hacksoft\Bridge` key, 
 
 ## PowerShell
 
-Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run `Import-Module .\HacksoftBridge\HacksoftBridge.psd1` from the extracted folder in Windows x64 PowerShell 7.2 or later. Try `Get-ADBDevice`, `Connect-ADB`, or `Connect-ADB -StartScrcpy -FitHeight -AutoTrim`. The desktop app handles paired Bluetooth requests. Keep it running to turn on your phone hotspot with `Connect-Hotspot`. See the [module manual](https://github.com/hacksoft2/HacksoftBridge/blob/main/PowerShell/HacksoftBridge/README.md).
+The renamed module keeps the same commands and settings. Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run `Import-Module .\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1` from the extracted folder in Windows x64 PowerShell 7.2 or later. For installed modules, run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh help. Try `Get-ADBDevice`, `Connect-ADB`, or `Connect-ADB -StartScrcpy -FitHeight -AutoTrim`. The desktop app handles paired Bluetooth requests. Keep it running to turn on your phone hotspot with `Connect-Hotspot`. See the [module manual](https://github.com/hacksoft2/HacksoftBridge/blob/main/PowerShell/HacksoftAndroidBridge/README.md).
 
 ## Troubleshooting
 

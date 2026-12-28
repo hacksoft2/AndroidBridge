@@ -378,7 +378,7 @@ failedMachine:
   File "..\LICENSE.txt"
   File "..\docs\MANUAL.md"
   File "..\docs\ANDROID.md"
-  File /oname=POWERSHELL.md "..\PowerShell\HacksoftBridge\README.md"
+  File /oname=POWERSHELL.md "..\PowerShell\HacksoftAndroidBridge\README.md"
   SetOutPath "$INSTDIR\ThirdParty\android"
   File "..\ThirdParty\android\*.TXT"
   SetOutPath "$INSTDIR\ThirdParty\dotnet"
