@@ -270,8 +270,7 @@ struct ScreenChoice {
     void save(){
         if(selected==mirror::read(mirror::scrcpyKey))return;
         require(selected.empty()||mirror::validScrcpy(selected),L"Select an available local scrcpy.exe.");
-        require(RegSetKeyValueW(HKEY_CURRENT_USER,mirror::prefs,mirror::scrcpyKey,REG_SZ,selected.c_str(),
-            (DWORD)((selected.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS,L"Could not save the scrcpy path.");
+        require(mirror::write(mirror::scrcpyKey,selected),L"Could not save the scrcpy path.");
     }
     bool handle(HWND h,int id,int event){
         if(event!=BN_CLICKED)return false;
@@ -309,7 +308,7 @@ struct Install:Panel {
         if(id==IN_ACCEPT)refresh();
         if(id==IN_TERMS)ShellExecuteW(h,L"open",L"https://developer.android.com/studio/terms",nullptr,nullptr,SW_SHOWNORMAL);
         if(id==IN_RESET){
-            require(!sdkAdb().empty()&&RegDeleteKeyValueW(HKEY_CURRENT_USER,store,L"ToolsVersion")==ERROR_SUCCESS,L"Could not select the existing SDK.");
+            require(!sdkAdb().empty()&&preferences::clearTools(),L"Could not select the existing SDK.");
             refresh();text(IN_STATE,L"New ADB commands will use the existing SDK.");
         }
         if(id!=IN_GO||IsDlgButtonChecked(h,IN_ACCEPT)!=BST_CHECKED)return;
@@ -321,8 +320,7 @@ struct Install:Panel {
             require(fs::create_directories(dir),L"Cannot create a private Platform-Tools directory.");
             try{
                 extract(dir,data,cancel);
-                require(!cancel&&RegSetKeyValueW(HKEY_CURRENT_USER,store,L"ToolsVersion",REG_SZ,id.c_str(),
-                    (DWORD)(id.size()+1)*sizeof(wchar_t))==ERROR_SUCCESS,L"Could not activate Platform-Tools.");
+                require(!cancel&&preferences::write(L"ToolsVersion",id),L"Could not activate Platform-Tools.");
             }catch(...){
                 std::error_code ec;fs::remove_all(dir,ec);throw;
             }
@@ -354,9 +352,8 @@ wstring defaultDir(bool image){
 }
 wstring key(bool image){return image?L"ScreenshotFolder":L"LogFolder";}
 wstring dir(bool image){
-    wchar_t path[2048]{};DWORD cb=sizeof path;
-    if(RegGetValueW(HKEY_CURRENT_USER,store,key(image).c_str(),RRF_RT_REG_SZ,nullptr,path,&cb)==ERROR_SUCCESS&&path[0])
-        return path;
+    auto path=preferences::read(key(image));
+    if(!path.empty())return path;
     return defaultDir(image);
 }
 void ensure(const wstring& path){
@@ -452,8 +449,7 @@ struct Settings:Panel {
             for(bool image:{true,false}){
                 auto value=image?shot:log;
                 if(value==defaultDir(image))value.clear();
-                require(RegSetKeyValueW(HKEY_CURRENT_USER,store,key(image).c_str(),REG_SZ,value.c_str(),
-                    (DWORD)((value.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS,L"Windows could not save the folder preference.");
+                require(preferences::write(key(image),value),L"Windows could not save the folder preference.");
             }
             EndDialog(h,1);
         }

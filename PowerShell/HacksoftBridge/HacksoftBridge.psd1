@@ -1,6 +1,6 @@
 @{
     RootModule = 'HacksoftBridge.psm1'
-    ModuleVersion = '1.3.0'
+    ModuleVersion = '1.3.2'
     GUID = '102e93cc-3934-4dcd-9783-3736afee94f6'
     Author = 'Hacksoft'
     CompanyName = 'Hacksoft'
@@ -19,7 +19,7 @@
             Tags = @('Windows','Android','ADB','scrcpy','Hotspot','Bluetooth')
             LicenseUri = 'https://github.com/hacksoft2/HacksoftBridge/blob/main/LICENSE.txt'
             ProjectUri = 'https://github.com/hacksoft2/HacksoftBridge'
-            ReleaseNotes = 'First PowerShell module with the native Windows x64 library. Bluetooth requests require the paired desktop application.'
+            ReleaseNotes = 'Windows 1.3.2 native library with support for hotspot link rates. Bluetooth requests require the paired desktop application.'
         }
     }
 }

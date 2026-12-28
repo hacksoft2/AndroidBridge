@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-namespace Hacksoft.Bridge.V130
+namespace Hacksoft.Bridge.V132
 {
     public enum Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts }
 

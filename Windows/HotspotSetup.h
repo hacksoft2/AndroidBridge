@@ -70,9 +70,8 @@ wstring managedRoot(){
     return wstring(dir)+L"\\Hacksoft\\Bridge\\Tools";
 }
 wstring managedAdb(){
-    wchar_t id[50]{};DWORD size=sizeof id;
-    if(RegGetValueW(HKEY_CURRENT_USER,store,L"ToolsVersion",RRF_RT_REG_SZ,nullptr,id,&size)!=ERROR_SUCCESS)return {};
-    GUID guid{};if(wcslen(id)!=38||FAILED(CLSIDFromString(id,&guid)))return {};
+    auto id=preferences::read(L"ToolsVersion");
+    GUID guid{};if(id.size()!=38||FAILED(CLSIDFromString(id.c_str(),&guid)))return {};
     auto path=managedRoot()+L"\\"+id+L"\\platform-tools\\adb.exe";
     return GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES?L"":path;
 }

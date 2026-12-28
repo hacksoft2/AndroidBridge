@@ -94,6 +94,11 @@ void connectionTests(){
     check(connectivity::transportFlags(routes,L"192.0.2.1",[](const auto& p){return p.id==L"2";})==4);
     check(connectivity::transportFlags(routes,L"",[](const auto&){return false;})==16);
     check(connectivity::transportFlags({},L"",all)==0);
+    auto speed=speedText({0,1201000,600000});
+    check(speed==L"↓ 1.2 Gbps   ↑ 600 Mbps"&&speedText({}).empty());
+    check(trayText(Online,L"Phone",true,true,L"Hotspot",L"Model",false,speed).find(speed)!=wstring::npos);
+    check(trayText(Online,L"Phone",false,false,L"",L"",false,speed).find(L"Mbps")==wstring::npos);
+    check(trayText(Online,wstring(200,L'X'),true,true,wstring(200,L'Y'),wstring(200,L'Z'),true,speed).size()<128);
     StatusChannel channel;
     check(channel.read("one")=='C');
     channel.publish("one",0x8c);
@@ -160,6 +165,26 @@ void trayAndThemeTests(){
     joiningHotspot=true;check(!connectivity::canConnectAdb());joiningHotspot=false;
 }
 void automationTests(){
+    // Work on a private, disposable key. A second run must preserve current values.
+    auto registry=L"Software\\Hacksoft\\MigrationTest-"+toolsUi::guid();
+    try{
+        for(auto& item:preferences::entries)
+            check(preferences::put(preferences::source(registry,item),item.legacy,item.name));
+        auto old=registry+L"\\Mirror";
+        check(preferences::put(old,L"Unknown option",L"keep"));
+        check(preferences::put(registry+L"\\WiFi",L"Profile",L"newer"));
+        preferences::migrate(registry);
+        preferences::migrate(registry);
+        wstring value;
+        for(auto& item:preferences::entries){
+            bool conflict=wstring(item.legacy)==L"WiFi";
+            check(preferences::query(preferences::path(registry,item),item.name,value)==ERROR_SUCCESS);
+            check(value==(conflict?L"newer":item.name));
+            check(preferences::query(preferences::source(registry,item),item.legacy,value)==(conflict?ERROR_SUCCESS:ERROR_FILE_NOT_FOUND));
+        }
+        check(preferences::query(old,L"Unknown option",value)==ERROR_SUCCESS&&value==L"keep");
+    }catch(...){RegDeleteTreeW(HKEY_CURRENT_USER,registry.c_str());throw;}
+    RegDeleteTreeW(HKEY_CURRENT_USER,registry.c_str());
     // A status repaint previously erased the bottom of Settings on startup.
     HWND header=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_MAIN),nullptr,nullptr,0);
     check(header!=nullptr);
@@ -168,6 +193,26 @@ void automationTests(){
         RECT a{},b{},overlap{};
         check(GetWindowRect(GetDlgItem(header,label),&a)&&GetWindowRect(GetDlgItem(header,buttonId),&b));
         check(!IntersectRect(&overlap,&a,&b)&&a.right<b.left);
+    }
+    RECT wifiRow{},speedBox{},last{},description{};
+    check(GetWindowRect(GetDlgItem(header,ROW_WIFI),&wifiRow)&&GetWindowRect(GetDlgItem(header,WIFI_RATE),&speedBox));
+    check(wifiRow.top==speedBox.top&&wifiRow.right<speedBox.left);
+    check(GetWindowRect(GetDlgItem(header,ROW_MIRROR),&last)&&GetWindowRect(GetDlgItem(header,DETAILS),&description));
+    check(last.bottom<description.top);
+    RECT first{},previous{},row{};
+    check(GetWindowRect(GetDlgItem(header,ROW_BT),&first));
+    for(int id:{DEV,RESCAN,PAIR,FORGETPC,POWER,TRUST,CODE}){
+        check(GetWindowRect(GetDlgItem(header,id),&row)&&row.bottom<first.top);
+    }
+    for(int n=0;n<4;n++){
+        RECT indicator{};
+        check(GetWindowRect(GetDlgItem(header,LED_BT+n),&indicator)&&GetWindowRect(GetDlgItem(header,ROW_BT+n),&row));
+        check(indicator.top==row.top&&indicator.bottom==row.bottom);
+    }
+    previous=first;
+    for(int id:{ROW_WIFI,ROW_ADB,ROW_MIRROR}){
+        check(GetWindowRect(GetDlgItem(header,id),&row)&&abs(row.top-previous.bottom)<=1);
+        previous=row;
     }
     DestroyWindow(header);
     trayAndThemeTests();

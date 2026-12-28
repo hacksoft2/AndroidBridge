@@ -12,10 +12,14 @@ internal static class Proof
         string s = Convert.ToHexString(SHA256.HashData(key), 0, 6);
         return $"{s[..4]}  {s[4..8]}  {s[8..12]}";
     }
-    internal static bool IsStatus(byte cmd) => (cmd & 0xe0)==0x80;
-    internal static bool Verify(byte[] key, byte[] challenge, byte command, byte[] signature)
+    internal static bool HasRates(byte cmd) => (cmd & 0xe0)==0xa0;
+    internal static bool IsStatus(byte cmd) => (cmd & 0xe0)==0x80 || HasRates(cmd);
+    internal static bool Verify(byte[] key, byte[] challenge, byte command, byte[] signature,ReadOnlySpan<byte> rates=default)
     {
         if (key.Length != 64 || challenge.Length != 33 || signature.Length != 64) return false;
+        if(HasRates(command)){
+            if(rates.Length!=8 || (command&8)==0 || !challenge.AsSpan(1,8).SequenceEqual("HBS2RATE"u8))return false;
+        }else if(!rates.IsEmpty)return false;
         bool status = IsStatus(command) && challenge.AsSpan(1,4).SequenceEqual("HBS2"u8);
         if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status)) return false;
         try {
@@ -23,9 +27,10 @@ internal static class Proof
                 Curve = ECCurve.NamedCurves.nistP256,
                 Q = new ECPoint { X=key[..32], Y=key[32..] }
             });
-            byte[] message = new byte[34];
+            byte[] message = new byte[34+rates.Length];
             challenge.CopyTo(message, 0);
             message[33] = command;
+            rates.CopyTo(message.AsSpan(34));
             return signer.VerifyData(message, signature, HashAlgorithmName.SHA256,
                 DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         } catch (CryptographicException) { return false; }

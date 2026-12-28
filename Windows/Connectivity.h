@@ -306,8 +306,28 @@ struct RouteCache {
         return flags;
     }
 };
+// Include visible mirrors started outside this process, including PowerShell.
+// Ignore consoles, launchers and background scrcpy processes without a video window.
+BOOL CALLBACK mirrorWindow(HWND h,LPARAM result){
+    if(!IsWindowVisible(h)||GetWindow(h,GW_OWNER))return TRUE;
+    wchar_t type[128]{};
+    if(!GetClassNameW(h,type,_countof(type))||_wcsnicmp(type,L"SDL",3))return TRUE;
+    DWORD pid=0;GetWindowThreadProcessId(h,&pid);
+    Handle process;
+    process.h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION,FALSE,pid);
+    wchar_t path[2048]{};DWORD length=_countof(path);
+    if(!process.h||!QueryFullProcessImageNameW(process.h,0,path,&length)||
+       _wcsicmp(PathFindFileNameW(path),L"scrcpy.exe"))return TRUE;
+    wchar_t title[150]{};
+    GetWindowTextW(h,title,_countof(title));
+    auto& names=*reinterpret_cast<wstring*>(result);
+    if(!names.empty())names+=L", ";
+    names+=title[0]?title:L"Android";
+    return TRUE;
+}
 struct Snapshot {
-    wstring models,network;
+    wstring models,network,mirrors;
+    StatusFrame rates;
     bool joined=false,visible=false;
 };
 Snapshot inspect(){
@@ -317,6 +337,7 @@ Snapshot inspect(){
     static RouteCache cache;
     auto session=statusChannel.current();
     try{
+        EnumWindows(mirrorWindow,(LPARAM)&snapshot.mirrors);
         auto listing=adbQuery();
         snapshot.models=adbModels(listing);
         wstring gateway;
@@ -328,19 +349,20 @@ Snapshot inspect(){
             (automatic&&!name.empty()&&name==pair.first)){
             snapshot.visible=true;snapshot.network=pair.first;break;
         }
+        StatusFrame rates;
         for(auto id:wifi.adapters){
             if(profile.empty()&&name.empty())break;
             wstring ssid;
-            auto current=wifi.connected(id,&ssid);
+            auto current=wifi.connected(id,&ssid,&rates);
             if((!profile.empty()&&current==profile)||(automatic&&!name.empty()&&ssid==name)){
-                snapshot.joined=true;
+                snapshot.joined=true;snapshot.rates=rates;
                 snapshot.network=validName(ssid)?ssid:current;
                 if(!session.empty())gateway=wifi.gateway(id,current);
                 break;
             }
         }
         auto routes=cache.checkRoutes(session,listing,gateway);
-        statusChannel.publish(session,(BYTE)(0x80|(snapshot.joined?8:0)|routes));
+        statusChannel.publish(session,(BYTE)(0x80|(snapshot.joined?8:0)|routes),snapshot.joined?rates.rx:0,snapshot.joined?rates.tx:0);
     }catch(...){statusChannel.publish(session,0x90);}
     return snapshot;
 }
@@ -472,8 +494,10 @@ void tick(){
     if(probe.valid()&&probe.wait_for(milliseconds(0))==std::future_status::ready){
         auto observation=probe.get();
         bool detected=observation.joined||observation.visible||GetTickCount64()<confirmedUntil;
-        if(adbLabel!=observation.models||hotspotLabel!=observation.network||
+        if(wifiRates!=observation.rates||mirrorLabel!=observation.mirrors||
+           adbLabel!=observation.models||hotspotLabel!=observation.network||
            hotspotActive!=detected||joinedWifi!=observation.joined){
+            mirrorLabel=observation.mirrors;wifiRates=observation.rates;
             adbLabel=observation.models;hotspotLabel=observation.network;
             adbActive=!adbLabel.empty();hotspotActive=detected;joinedWifi=observation.joined;
             iconUpdate();

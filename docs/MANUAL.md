@@ -1,6 +1,6 @@
 # Hacksoft Bridge user manual
 
-**Windows 1.3.0 and Android 1.0.2** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.3.0)
+**Windows 1.3.2 and Android 1.0.3** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.3.2)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -15,11 +15,11 @@ You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Bot
 Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
-certutil -hashfile HacksoftBridge-Setup-1.3.0-x64.exe SHA256
-certutil -hashfile HacksoftBridge-Portable-1.3.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge-PowerShell-1.3.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge.1.3.0.nupkg SHA256
-certutil -hashfile HacksoftBridge-1.0.2.apk SHA256
+certutil -hashfile HacksoftBridge-Setup-1.3.2-x64.exe SHA256
+certutil -hashfile HacksoftBridge-Portable-1.3.2-x64.zip SHA256
+certutil -hashfile HacksoftBridge-PowerShell-1.3.2-x64.zip SHA256
+certutil -hashfile HacksoftBridge.1.3.2.nupkg SHA256
+certutil -hashfile HacksoftBridge-1.0.3.apk SHA256
 type SHA256.txt
 ```
 
@@ -27,10 +27,10 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. Run `HacksoftBridge-Setup-1.3.0-x64.exe`. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+1. Run `HacksoftBridge-Setup-1.3.2-x64.exe`. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
 2. Keep **Open Hacksoft Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
-4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.0.2 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
+4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.0.3 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
 5. On the phone, tap **Allow nearby devices and alerts**. Approve the permissions and complete the separate pairing steps below. Tap **Add bridge tile** in Quick Settings if needed.
 
 ### Windows installation choices
@@ -44,7 +44,7 @@ Select **Browse** on the next page to choose the installation folder, or enter t
 
 Setup asks for administrator approval to install for all users. If approval is declined, confirm installation for your account or cancel. A local installation needs no administrator rights. Changing the scope creates a separate copy. To keep a single copy, uninstall the old one before switching. Close Bridge in other sessions before updating a shared copy.
 
-Each Windows account has its own preferences, startup entry and Bluetooth signing key. The Android app trusts one key at a time. Pairing a different Windows account with the same phone requires changing the trusted computer on that phone. Windows manages Wi-Fi profiles separately.
+Each Windows account has its own preferences, startup entry and Bluetooth signing key. Android saves one approved key per computer Bluetooth address. Switching Windows accounts on the same PC requires forgetting that PC in Bridge on the phone and approving the new account. Windows manages Wi-Fi profiles separately.
 
 For unattended setup, `/S` installs for the current account. Run `/S /ALLUSERS` from an elevated process to install for all users. To choose a folder, put the absolute path last without quotes, for example `/S /ALLUSERS /D=D:\Apps\Hacksoft Bridge`. Silent setup exits with code 740 if elevation is required or 2 if Bridge is running in the current session.
 
@@ -54,15 +54,21 @@ For a portable copy, extract the entire ZIP to a permanent folder. Keep `Hacksof
 
 ## Pair the two apps
 
-Bluetooth pairing and app approval are separate steps. The phone accepts one approved computer at a time.
+Bluetooth pairing and app approval are separate steps. You can save several computers and select one for the active bridge.
 
 1. On both devices, turn on Bluetooth. In Windows, open **Settings → Bluetooth & devices → Add device → Bluetooth**. Select your phone and confirm the system pairing prompts. Skip this step if the devices are already paired.
 2. In the Windows app, click **Refresh**. Select the correct phone. The suffix beside its name is the last part of its Bluetooth address.
-3. Unlock the phone and open Hacksoft Bridge. Under **Trusted computer**, tap **Pair a computer**. Select the PC from the list. This starts a 90-second timer.
+3. Unlock the phone and open Hacksoft Bridge. Under **Trusted computers**, tap **Pair a computer** or **Pair another computer**. Select the PC from the list. This starts a 90-second timer.
 4. Click **Pair** in the Windows app. Keep the phone app open. Compare the three groups of four characters shown on both devices.
 5. If every character matches, tap **Codes match • Approve** on the phone. If the codes differ or you did not start pairing, tap **Reject**.
 
 If the timer expires, start again at step 3. The verification code identifies the PC signing key. You never enter a Wi-Fi password into Hacksoft Bridge.
+
+### Manage saved computers
+
+An update from Android 1.0.2 keeps your existing computer. A PC in Android Bluetooth settings still needs Bridge approval. To add another PC, follow the pairing steps above on that PC. Starting pairing disconnects the current Bridge session. The new computer becomes selected only when you approve it. If you cancel or pairing expires, turn the bridge back on to use your previous selection.
+
+Under **Trusted computers**, the last part of each Bluetooth address distinguishes similar names. Tap **Use this computer** to change the selection. When the bridge is on, it disconnects from the previous PC and listens for the selected PC. When off, the selection applies the next time you turn it on. Other saved PCs cannot send requests until selected.
 
 ## Check the connection
 
@@ -83,7 +89,7 @@ Samsung Modes and Routines can respond to a notification from Hacksoft Bridge. S
 3. Open **Apps**. Select **Hacksoft Bridge** as the only app. Tap **Done**.
 4. Select **Notification with specific keyword**. Enter `Hotspot request approved` as one phrase, tap **+**, then tap **Done**. Confirm that both the app name and phrase appear under **If**. Do not use **Any notification**. The bridge also sends status messages.
 5. Under **Then**, select **Connections → Mobile Hotspot → On**. Save as **Hacksoft Bridge Hotspot**. Use **On** so repeated requests leave an active hotspot running.
-6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.2. Keep the phone tile on and wait for **Connected** in the main window.
+6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.3. Keep the phone tile on and wait for **Connected** in the main window.
 
 When you can briefly interrupt Wi-Fi, turn off the hotspot, lock the phone and select **Turn on mobile hotspot** on the PC. Check the Wi-Fi network on the PC. If necessary, check **Routines → History** on the phone. The original 1.0.0 preview does not wait for Samsung to finish. Version 1.0.1 and later check for a Wi-Fi tethering interface for up to about 11 seconds. A timeout means the app could not verify the result.
 
@@ -197,15 +203,20 @@ Android chooses the tile colors. The phone shows a service notification while th
 
 ### Connection notification
 
-Expand **Hacksoft Bridge** on Android to see three lines.
+Expand **Hacksoft Bridge** on Android to see the connection details.
 
 - **Bluetooth** shows the computer name after the paired computer connects.
 - **Hotspot** shows whether the phone is sharing Wi-Fi and whether that computer reports joining the hotspot.
+- **Wi-Fi link** shows the negotiated receive (↓) and transmit (↑) rates from the PC’s perspective while connected to the hotspot. The display uses Mbps below 1,000 Mbps and Gbps at or above 1,000 Mbps. These are Wi-Fi link rates. Internet and application speeds may differ. The line is hidden when Windows reports no rate or the PC disconnects. Requires Windows 1.3.2 and Android 1.0.3 or later.
 - **ADB** shows the computer name and any verified routes. **USB** means a cable. **Hotspot** means the ADB endpoint matches the gateway of the phone network. Other network transports show **Wireless**. Multiple routes can appear together.
 
-Windows checks a temporary marker on each authorized ADB transport against the active Bluetooth session. The marker changes on reconnect. The phone accepts no commands through that local status socket. Windows sends the connection flags in signed Bluetooth messages. Device names, ADB serial numbers and Wi-Fi passwords are not part of those messages.
+Windows checks a temporary marker on each authorized ADB transport against the active Bluetooth session. The marker changes on reconnect. The phone accepts no commands through that local status socket. Windows sends the connection flags and optional Wi-Fi rates in signed Bluetooth messages. Device names, ADB serial numbers and Wi-Fi passwords are not part of those messages.
 
-**Unverified** means Windows sees an ADB device but cannot match it to this phone. **Unknown** means no current report is available, for example when Bluetooth is disconnected or the PC uses an older release. Install Windows 1.2.4 and Android 1.0.2 or later for all three lines. Turn the phone tile back on if an update stopped the listener.
+**Unverified** means Windows sees an ADB device but cannot match it to this phone. **Unknown** means no current report is available, for example when Bluetooth is disconnected or the PC uses an older release. Install Windows 1.2.4 and Android 1.0.2 or later for the three basic lines. Turn the phone tile back on if an update stopped the listener.
+
+### Windows connection status
+
+The main window lists Bluetooth, hotspot, ADB and scrcpy below the Bluetooth controls. Green means connected or mirroring. Red means inactive, including a hotspot detected before the PC joins. Receive and transmit link rates appear beside the hotspot name and in the tray tooltip when available. The scrcpy row tracks video windows on this desktop, including mirrors started from PowerShell. The message below the rows gives details about retries and recent actions.
 
 ### Windows tray
 
@@ -221,6 +232,20 @@ Hover over the icon to see the Bluetooth phone, Wi-Fi hotspot name and authorize
 Click the tray icon to open the window. Right-click for commands. **Turn on mobile hotspot** asks the phone to start sharing. **Connect ADB** runs Auto mode in the background, checking USB, then wireless ADB, then a saved hotspot. The **Request hotspot via bridge** setting controls whether Bridge can ask the phone to start sharing as part of this action. The shortcut leaves screen mirroring off unless it is already running. Use **ADB & screen mirror** to pick a particular phone. If you cannot see it, check the hidden icons under the taskbar arrow. Closing or minimizing the window keeps the app running. **Exit** closes it. When you next open it, the app remembers whether the bridge was enabled.
 
 Turning off either bridge stops communication. Bluetooth and the mobile hotspot keep their current settings.
+
+## Windows settings
+
+The native app and PowerShell module use the same registry settings for the current Windows account under `HKEY_CURRENT_USER\Software\Hacksoft\Bridge`.
+
+| Subkey | Values |
+| --- | --- |
+| `Scrcpy` | Executable, audio, view mode, rotation, resolution, frame rate, window size and trim options |
+| `WiFi` | Saved profile, phone SSID, hotspot choice and Bluetooth request preference |
+| `ADB` | Connection mode, last address, Platform-Tools selection, diagnostics privacy, screenshot and log folders |
+
+The root keeps the phone identifier, bridge power state and setup completion. Windows stores the signing key in its key storage provider. Startup options use the Windows Run entry. The app leaves Wi-Fi passwords with Windows.
+
+On first use, version 1.3.2 copies known settings from the earlier `Mirror` key and root. It removes an old value only after it verifies the copy. It leaves unknown entries and conflicting values in place. Close older Bridge and PowerShell sessions before upgrading both so they do not write to the old location.
 
 ## PowerShell
 
@@ -241,7 +266,7 @@ Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run
 
 ## Remove access
 
-To revoke access immediately, open Hacksoft Bridge on the phone. Tap **Forget this computer** and confirm. On the PC, select **Forget** to remove the saved phone and signing key. Use this procedure before changing computers or if the PC is lost. You can revoke access on the phone without the PC.
+To revoke access immediately, open Hacksoft Bridge on the phone. Under **Trusted computers**, tap **Forget** for that PC and confirm its name and address suffix. Forgetting the selected computer stops the bridge. Forgetting another computer leaves the active session connected. Android Bluetooth pairings stay intact. On the PC, select **Forget** to remove the saved phone and signing key. Use this procedure if the PC is lost or you no longer trust it. You can revoke access on the phone without the PC.
 
 The phone saves the approved computer’s name, Bluetooth address and public key. The private signing key stays with the Windows account. Each command uses a new challenge and a signature. Someone who can use your unlocked Windows account can send requests. Lock the PC when you leave it.
 

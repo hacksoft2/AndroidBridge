@@ -20,6 +20,12 @@ int main(){
         message[33]=op;
         hex(message);hex(key.Sign(message));
     }
+    array<BYTE,34> hello{};
+    hello[0]='B';hello[33]=0x8c;
+    check(BCryptGenRandom(nullptr,&hello[1],32,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0);
+    memcpy(hello.data()+1,"HBS2RATE",8);
+    auto extended=withRates(hello,{0x8c,866700,1201000});
+    hex(extended);hex(key.Sign(extended));
     for(const auto& peer:paired()){
         BLUETOOTH_DEVICE_INFO found{};found.dwSize=sizeof found;found.Address=peer.Address;
         if(BluetoothGetDeviceInfo(nullptr,&found)!=ERROR_SUCCESS || !found.fAuthenticated) return 4;

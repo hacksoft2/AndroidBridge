@@ -18,12 +18,34 @@ public sealed class BridgeService : Service
     internal static event Action? Changed;
     internal static bool Enabled => Current is { stopped:false };
     internal static ISharedPreferences Pref(Context c) => c.GetSharedPreferences("trust", FileCreationMode.Private)!;
-    internal static string Trusted(Context c) => Pref(c).GetString("device","")!;
+    internal static TrustedComputers Computers(Context c){
+        var p=Pref(c);
+        return TrustedComputers.Load(p.GetString("computers",null),p.GetString("device","")!,
+            SafeName(p.GetString("name","Computer")),p.GetString("key","")!);
+    }
+    static bool Save(Context c,TrustedComputers computers) => Pref(c).Edit()!
+        .PutString("computers",computers.Encode())!.Remove("device")!.Remove("name")!.Remove("key")!.Commit();
+    internal static string Trusted(Context c) => Computers(c).Selected?.Address??"";
+    internal static bool ChangeComputer(Context c,TrustedComputer pc,bool forget){
+        if(Current?.Enrolling==true)return false;
+        var saved=Computers(c);
+        bool active=saved.Selected==pc,wasOn=Enabled;
+        if(!(forget?saved.Forget(pc):saved.Select(pc)))return false;
+        if(!Save(c,saved))return false;
+        if(!forget||active){
+            Stop();
+            if(wasOn&&!forget)Start(c);
+        }
+        return true;
+    }
     internal static BluetoothAdapter? Adapter(Context c) => ((BluetoothManager?)c.GetSystemService(BluetoothService))?.Adapter;
     internal static Intent Screen(Context c) => new Intent(c,typeof(MainActivity)).AddFlags(ActivityFlags.NewTask|ActivityFlags.SingleTop);
     internal static Intent SettingsIntent() => new Intent("android.settings.WIFI_AP_SETTINGS").AddFlags(ActivityFlags.NewTask).SetPackage("com.android.settings");
     internal static void Start(Context c, string? enroll=null) {
-        if (Enabled) return;
+        if (Enabled) {
+            if(enroll==null||Current?.Enrolling==true)return;
+            Stop();
+        }
         var i=new Intent(c,typeof(BridgeService));
         if (enroll!=null) i.PutExtra("candidate",enroll);
         c.StartForegroundService(i);
@@ -59,7 +81,7 @@ public sealed class BridgeService : Service
             Alerts.CreateNotificationChannel(new NotificationChannel(Requests,"Hotspot requests",NotificationImportance.Default));
             Alerts.CreateNotificationChannel(new NotificationChannel(Automation,"Automatic hotspot",NotificationImportance.Low));
             StartForeground(41,Notice("Starting Bluetooth…"),ForegroundService.TypeConnectedDevice);
-            if (candidate.Length>0 && Trusted(this).Length>0) throw new InvalidOperationException();
+            if (candidate.Length>0 && Computers(this).Contains(candidate)) throw new InvalidOperationException();
             ObserveHotspot();
             _=Task.Run(Listen);
         } catch (Exception) { Shutdown("Check Nearby devices permission and Bluetooth."); }
@@ -67,17 +89,18 @@ public sealed class BridgeService : Service
     }
     volatile string computer="Computer";
     volatile int pcStatus=-1;
+    volatile uint rxKbps,txKbps;
     volatile int sharing=-1;
     TetheringManager? tethering;
     WifiState? observer;
-    static string SafeName(string? value) {
+    internal static string SafeName(string? value) {
         string name=new string((value??"").Where(c=>!char.IsControl(c)&&c!='\u2028'&&c!='\u2029').Take(48).ToArray()).Trim();
         // A remote name must not trigger the user's notification-based Samsung routine.
         if(name.Length==0||name.Contains(RoutineTrigger,StringComparison.OrdinalIgnoreCase))return "Computer";
         return char.IsHighSurrogate(name[^1])?name[..^1]:name;
     }
     Notification Notice(string text) {
-        var lines=ConnectionLines.Format(Connected,computer,pcStatus,sharing);
+        var lines=ConnectionLines.Format(Connected,computer,pcStatus,sharing,rxKbps,txKbps);
         var expanded=new Notification.InboxStyle();
         foreach(var line in lines)expanded.AddLine(line);
         return new Notification.Builder(this,Listener)
@@ -175,13 +198,14 @@ public sealed class BridgeService : Service
             if(!stopped && Code==visibleCode) confirmation?.TrySetResult(accept);
         }
     }
-    bool Enrolling => candidate.Length!=0;
+    internal bool Enrolling => candidate.Length!=0;
     async Task Listen() {
         var reason="Bluetooth unavailable. Check permissions and turn on Bluetooth.";
         try {
             var adapter=Adapter(this);
             if(adapter==null || !adapter.IsEnabled)return;
-            string address=Enrolling ? candidate : Trusted(this);
+            var selected=Computers(this).Selected;
+            string address=Enrolling ? candidate : selected?.Address??"";
             if(address.Length==0){reason="Pair a computer first.";return;}
             using var listener=adapter.ListenUsingRfcommWithServiceRecord("Hacksoft Bridge",Java.Util.UUID.FromString(Proof.Uuid))!;
             server=listener;
@@ -225,18 +249,22 @@ public sealed class BridgeService : Service
         using var input=socket.InputStream!;
         using var output=socket.OutputStream!;
         using var watchdog=new Timer(_=>CloseSocket(socket),null,12000,Timeout.Infinite);
-        byte[] publicKey=Enrolling ? new byte[64] : Convert.FromBase64String(Pref(this).GetString("key","")!);
+        var selected=Computers(this).Selected;
+        if(!Enrolling && selected?.Address!=address)return;
+        byte[] publicKey=Enrolling ? new byte[64] : Convert.FromBase64String(selected!.Key);
         while(!stopped) {
             var challenge=RandomNumberGenerator.GetBytes(33);
-            if(Connected)"HBS2"u8.CopyTo(challenge.AsSpan(1));
+            if(Connected)"HBS2RATE"u8.CopyTo(challenge.AsSpan(1));
             challenge[0]=(byte)(Enrolling?'P':'B');
             output.Write(challenge); output.Flush();
             int cmd=input.ReadByte();
             if(cmd<0)return;
             if(Enrolling) input.ReadExactly(publicKey);
+            byte[] speed=Proof.HasRates((byte)cmd)?new byte[8]:Array.Empty<byte>();
+            if(speed.Length>0)input.ReadExactly(speed);
             var signature=new byte[64];
             input.ReadExactly(signature);
-            if(stopped || device.BondState!=Bond.Bonded || !Proof.Verify(publicKey,challenge,(byte)cmd,signature)) {
+            if(stopped || device.BondState!=Bond.Bonded || !Proof.Verify(publicKey,challenge,(byte)cmd,signature,speed)) {
                 output.WriteByte((byte)'D'); output.Flush();return;
             }
             byte result=(byte)'O';
@@ -251,19 +279,21 @@ public sealed class BridgeService : Service
                 lock(gate){
                     confirmation=null; Code=null;
                     if(!accepted || stopped || SystemClock.ElapsedRealtime()>=deadline || device.BondState!=Bond.Bonded)return;
-                    if(!Pref(this).Edit()!.PutString("device",address)!.PutString("name",device.Name??"Computer")!
-                        .PutString("key",Convert.ToBase64String(publicKey))!.Commit())return;
+                    var saved=Computers(this);
+                    if(!saved.Add(address,SafeName(device.Name),Convert.ToBase64String(publicKey))||!Save(this,saved))return;
                     candidate="";
                 }
                 result=(byte)'A';
             }
             if(!Connected){
-                computer=SafeName(device.Name??Pref(this).GetString("name","Computer"));
+                computer=SafeName(device.Name??Computers(this).Selected?.Name);
                 try{marker??=new SessionMarker();marker.Tag=challenge[1..13];}catch(Exception){}
-                pcStatus=-1;Connected=true;Report("Computer connected");
+                rxKbps=txKbps=0;pcStatus=-1;Connected=true;Report("Computer connected");
             }else if(Proof.IsStatus((byte)cmd)){
                 int next=cmd&31;
-                if(next!=pcStatus){pcStatus=next;RefreshNotice();}
+                uint rx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed):0;
+                uint tx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed.AsSpan(4)):0;
+                if(next!=pcStatus||rx!=rxKbps||tx!=txKbps){pcStatus=next;rxKbps=rx;txKbps=tx;RefreshNotice();}
             }
             if(cmd=='H') result=await RequestHotspot();
             watchdog.Change(45000,Timeout.Infinite);

@@ -36,6 +36,6 @@ Stop-ADBMirror
 
 Use `-Record .\capture.mp4` or a new MKV path for recording. Rechecking the crop restarts the mirror and requires a session without recording. `-ScreenOff` requires control. Run `Get-Help Start-ADBMirror -Full` for the available parameters. Mirror commands control the session started from this PowerShell process. They leave GUI mirrors alone.
 
-The module has its own commands. It does not replace your script files or use Phone Link automation. When a script has the same command name, use `HacksoftBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
+The module has its own commands. It does not replace your script files or use Phone Link automation. If an existing script is on PATH, installing the module alone can leave the script first. Run `Import-Module HacksoftBridge` in each session, or put that line in your PowerShell profile after installation. Run `Get-Command Connect-ADB, Connect-Hotspot -All` to see the order. You can also use `HacksoftBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
 
 [Project, build instructions and license](https://github.com/hacksoft2/HacksoftBridge)

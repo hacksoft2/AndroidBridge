@@ -5,7 +5,7 @@ Unicode true
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
 !define PRODUCT "Hacksoft Bridge"
-!define VERSION "1.3.0"
+!define VERSION "1.3.2"
 !define EXE "HacksoftBridge.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HacksoftBridge"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -15,7 +15,7 @@ InstallDir ""
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAware true
-VIProductVersion 1.3.0.0
+VIProductVersion 1.3.2.0
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "Hacksoft"
 VIAddVersionKey "FileDescription" "Hacksoft Bridge setup for Windows x64"

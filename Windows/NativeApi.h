@@ -88,6 +88,7 @@ extern "C" __declspec(dllexport) int WINAPI HB_InvokeV1(native::Action action,co
         WSADATA data{};
         setup::require(!WSAStartup(MAKEWORD(2,2),&data),L"Windows networking is unavailable.");
         struct Cleanup{~Cleanup(){WSACleanup();}} cleanup;
+        preferences::initialize();
         native::run(action,*options,emit);return 0;
     }catch(const setup::Stop& e){emit(L"",L"",L"",e.why.c_str());}
     catch(...){emit(L"",L"",L"",L"The native Bridge operation failed.");}

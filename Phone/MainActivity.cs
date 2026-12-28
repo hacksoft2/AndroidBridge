@@ -22,7 +22,8 @@ public sealed class MainActivity : Activity
     LinearLayout content=null!;
     TextView state=null!, hint=null!, trust=null!, code=null!;
     Button power=null!, pair=null!, allow=null!, reject=null!, permissions=null!;
-    LinearLayout verify=null!;
+    LinearLayout verify=null!,computers=null!;
+    string rowsState="";
     string displayed="";
     int D(int v)=>(int)(v*Resources!.DisplayMetrics!.Density+.5);
     Color C(string light,string night)=>Color.ParseColor(dark?night:light);
@@ -83,9 +84,11 @@ public sealed class MainActivity : Activity
         allow=ActionButton(verify,"Codes match • Approve",()=>Confirm(true),true);
         reject=ActionButton(verify,"Reject",()=>Confirm(false));
         var computer=Box(content,C("#FFFFFF","#172838"));
-        Text(computer,"Trusted computer",18,Ink,true);
+        Text(computer,"Trusted computers",18,Ink,true);
         trust=Text(computer,"",15,Muted);
         permissions=ActionButton(computer,"Allow nearby devices and alerts",AskPermissions);
+        computers=new LinearLayout(this){Orientation=Orientation.Vertical};
+        computer.AddView(computers,new LinearLayout.LayoutParams(-1,-2));
         pair=ActionButton(computer,"Pair a computer",Pair);
         var quick=Box(content,C("#FFFFFF","#172838"));
         Text(quick,"Quick Settings",18,Ink,true);
@@ -115,15 +118,34 @@ public sealed class MainActivity : Activity
     }
     void Update()=>RunOnUiThread(Refresh);
     void Refresh() {
-        bool trusted=BridgeService.Trusted(this).Length>0, on=BridgeService.Enabled;
+        var saved=BridgeService.Computers(this);
+        bool trusted=saved.Selected!=null,on=BridgeService.Enabled,enrolling=BridgeService.Current?.Enrolling==true;
         state.Text=BridgeService.Status;
-        hint.Text=on ? (trusted?"Only the approved computer can request the hotspot.":"On the PC, select this phone and click Pair. Keep this screen open.")
-            : "Turning the bridge off stops remote requests. It leaves your hotspot unchanged.";
+        hint.Text=enrolling?"On the PC, select this phone and click Pair. Keep this screen open.":
+            on?"Only the selected computer can request the hotspot.":"Turning the bridge off stops remote requests. It leaves your hotspot unchanged.";
         power.Text=on?"Turn off bridge":trusted?"Turn on bridge":"Set up bridge";
         displayed=BridgeService.Current?.Code??"";
         code.Text=displayed; verify.Visibility=displayed.Length==0?ViewStates.Gone:ViewStates.Visible;
-        trust.Text=trusted ? BridgeService.Pref(this).GetString("name","Computer") : "Pair your PC in Bluetooth settings first. Then select it below and compare the codes.";
-        pair.Text=trusted?"Forget this computer":on?"Cancel pairing":"Pair a computer";
+        trust.Text=trusted?"Select one computer at a time. Forget removes only that computer from Bridge.":
+            "Pair your PC in Bluetooth settings first. Then select it below and compare the codes.";
+        pair.Text=enrolling?"Cancel pairing":trusted?"Pair another computer":"Pair a computer";
+        string snapshot=saved.Encode()+"|"+enrolling+"|"+(BridgeService.Current?.Connected==true);
+        if(snapshot!=rowsState){
+            rowsState=snapshot;
+            computers.RemoveAllViews();
+            foreach(var pc in saved.All){
+                var row=Box(computers,C("#F2F6FA","#102131"));
+                Text(row,pc.Label,16,Ink,true);
+                bool active=saved.Selected==pc;
+                if(active)Text(row,enrolling?"Saved":BridgeService.Current?.Connected==true?"Connected":"Selected",14,Accent,true);
+                if(!enrolling){
+                    if(!active)ActionButton(row,"Use this computer",()=>Change(pc,false));
+                    var forget=ActionButton(row,"Forget",()=>Forget(pc));
+                    forget.ContentDescription="Forget "+pc.Label;
+                    forget.SetTextColor(C("#9F2329","#FFA8A8"));
+                }
+            }
+        }
         permissions.Visibility=CanConnect && Allowed(P.PostNotifications)?ViewStates.Gone:ViewStates.Visible;
     }
     bool Ready() {
@@ -142,19 +164,24 @@ public sealed class MainActivity : Activity
         if(!yes) BridgeService.Stop();
         verify.Visibility=ViewStates.Gone;
     }
+    void Change(TrustedComputer pc,bool forget){
+        if(((KeyguardManager)GetSystemService(KeyguardService)!).IsDeviceLocked)return;
+        if(!BridgeService.ChangeComputer(this,pc,forget))Info("The saved list changed or could not be saved. Try again.");
+        Refresh();
+    }
+    void Forget(TrustedComputer pc){
+        bool active=BridgeService.Computers(this).Selected==pc;
+        new AlertDialog.Builder(this)!.SetTitle("Forget "+pc.Label+"?")!
+            .SetMessage((active?"The bridge will stop. ":"")+"This computer will need approval again. Other computers and Android Bluetooth pairings stay saved.")!
+            .SetNegativeButton("Cancel",(_,_)=>{})!.SetPositiveButton("Forget",(_,_)=>Change(pc,true))!.Show();
+    }
     void Pair() {
-        if(BridgeService.Trusted(this).Length>0) {
-            new AlertDialog.Builder(this)!.SetTitle("Forget this computer?")!
-                .SetMessage("The bridge will stop. New requests will require pairing again.")!
-                .SetNegativeButton("Cancel",(_,_)=>{})!.SetPositiveButton("Forget",(_,_)=>{
-                    BridgeService.Stop();BridgeService.Pref(this).Edit()!.Clear()!.Commit();Refresh();
-                })!.Show();return;
-        }
-        if(BridgeService.Enabled){BridgeService.Stop();return;}
+        if(BridgeService.Current?.Enrolling==true){BridgeService.Stop();return;}
         if(!Ready())return;
-        var devices=BridgeService.Adapter(this)!.BondedDevices!.OrderBy(d=>d.Name).ToArray();
-        var names=devices.Select(d=>(d.Name??"Device")+"  ·  "+d.Address![^5..]).ToArray();
-        new AlertDialog.Builder(this)!.SetTitle("Select your paired PC")!
+        var saved=BridgeService.Computers(this);
+        var devices=BridgeService.Adapter(this)!.BondedDevices!.Where(d=>d.Address!=null&&!saved.Contains(d.Address)).OrderBy(d=>d.Name).ToArray();
+        var names=devices.Select(d=>BridgeService.SafeName(d.Name)+"  ·  "+d.Address![^5..]).ToArray();
+        new AlertDialog.Builder(this)!.SetTitle(devices.Length>0?"Select your paired PC":"Pair another PC in Bluetooth settings")!
             .SetItems(names,(_,e)=>BridgeService.Start(this,devices[e.Which].Address))!
             .SetNeutralButton("Bluetooth settings",(_,_)=>StartActivity(new Intent(Android.Provider.Settings.ActionBluetoothSettings)))!
             .SetNegativeButton("Cancel",(_,_)=>{})!.Show();

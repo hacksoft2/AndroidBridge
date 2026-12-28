@@ -96,8 +96,8 @@ struct Key{
         swprintf_s(buf,L"%02X%02X  %02X%02X  %02X%02X",digest[0],digest[1],digest[2],digest[3],digest[4],digest[5]);
         return buf;
     }
-    array<BYTE,64> Sign(array<BYTE,34>& challenge){
-        auto digest=sha(challenge.data(),34);
+    template<size_t N> array<BYTE,64> Sign(array<BYTE,N>& challenge){
+        auto digest=sha(challenge.data(),(ULONG)N);
         array<BYTE,64> result{};DWORD n{};
         check(NCryptSignHash(handle,nullptr,digest.data(),32,result.data(),64,&n,0)==0 && n==64);
         return result;
@@ -165,22 +165,36 @@ struct Link {
     }
 };
 // Sharing a status snapshot never delays a signed hotspot request.
+struct StatusFrame {
+    BYTE flags='C';
+    DWORD rx=0,tx=0;
+    bool operator!=(const StatusFrame& other)const{return flags!=other.flags||rx!=other.rx||tx!=other.tx;}
+    bool operator==(BYTE other)const{return flags==other;}
+};
+// RATE is advertised by the phone. Legacy peers still exchange the original 34-byte message.
+array<BYTE,42> withRates(const array<BYTE,34>& hello,StatusFrame frame){
+    array<BYTE,42> packet{};
+    std::copy(hello.begin(),hello.end(),packet.begin());
+    packet[33]|=0x20;
+    memcpy(packet.data()+34,&frame.rx,4);memcpy(packet.data()+38,&frame.tx,4);
+    return packet;
+}
 struct StatusChannel {
     std::mutex lock;
     std::string session;
-    BYTE frame='C'; // Keep the normal heartbeat until the first full observation.
-    BYTE read(const std::string& tag){
+    StatusFrame frame{}; // Keep the normal heartbeat until the first full observation.
+    StatusFrame read(const std::string& tag){
         std::lock_guard<std::mutex> guard(lock);
-        if(session!=tag){session=tag;frame='C';}
+        if(session!=tag){session=tag;frame={};}
         return frame;
     }
     std::string current(){
         std::lock_guard<std::mutex> guard(lock);
         return session;
     }
-    void publish(const std::string& tag,BYTE next){
+    void publish(const std::string& tag,BYTE next,DWORD rx=0,DWORD tx=0){
         std::lock_guard<std::mutex> guard(lock);
-        if(tag==session)frame=next;
+        if(tag==session)frame={next,rx,tx};
     }
 };
 static StatusChannel statusChannel;
@@ -200,7 +214,7 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                 Link link(rev);
                 link.Open(address);
                 std::string marker;
-                BYTE lastStatus='C';
+                StatusFrame lastStatus{};
                 while(link.current()){
                     array<BYTE,34> hello{};
                     link.read(hello.data(),33);
@@ -218,13 +232,20 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                             }
                         }
                         if(trusted&&sendHotspot.exchange(false))hello[33]='H';
-                        else if(reports)hello[33]=lastStatus=statusChannel.read(marker);
+                        else if(reports){lastStatus=statusChannel.read(marker);hello[33]=lastStatus.flags;}
                         else hello[33]='C';
                     }
-                    auto sig=key.Sign(hello);
-                    link.write(&hello[33],1);
-                    if(hello[33]=='P'){auto pub=key.Pub();link.write(pub.data(),64);}
-                    link.write(sig.data(),64);
+                    if((hello[33]&0xe8)==0x88 && !memcmp(hello.data()+1,"HBS2RATE",8) && (lastStatus.rx||lastStatus.tx)){
+                        auto packet=withRates(hello,lastStatus);
+                        auto sig=key.Sign(packet);
+                        link.write(packet.data()+33,9);
+                        link.write(sig.data(),64);
+                    }else{
+                        auto sig=key.Sign(hello);
+                        link.write(&hello[33],1);
+                        if(hello[33]=='P'){auto pub=key.Pub();link.write(pub.data(),64);}
+                        link.write(sig.data(),64);
+                    }
                     BYTE reply=0;
                     link.read(&reply,1,hello[33]=='P'?95000:13500);
                     if(reply=='D'){PostMessage(window,Result,rev,'D');return;}
@@ -276,8 +297,77 @@ wstring bluetoothLabel(){
         if(d.Address.ullLong==phone)return d.szName;
     return {};
 }
+static StatusFrame wifiRates;
+static wstring mirrorLabel;
+wstring linkRate(DWORD kbps){
+    if(!kbps)return {};
+    wchar_t number[32]{};
+    swprintf_s(number,L"%.2f",kbps>=1000000?kbps/1000000.0:kbps/1000.0);
+    wstring value=number;
+    while(value.back()=='0')value.pop_back();
+    if(value.back()==L'.')value.pop_back();
+    return value+(kbps>=1000000?L" Gbps":L" Mbps");
+}
+wstring speedText(StatusFrame speed){
+    wstring value;
+    if(speed.rx)value=L"↓ "+linkRate(speed.rx);
+    if(speed.tx)value+=(value.empty()?L"":L"   ")+wstring(L"↑ ")+linkRate(speed.tx);
+    return value;
+}
+array<bool,4> lights{};
+void setStatus(int row,bool connected,const wchar_t* label,wstring name){
+    for(auto& c:name)if(c<32||c==127||c==0x2028||c==0x2029)c=L' ';
+    wstring line=label;
+    if(!name.empty())line+=L" · "+name;
+    auto id=ROW_BT+row;
+    wchar_t old[512]{};
+    GetDlgItemTextW(window,id,old,_countof(old));
+    if(line!=old)SetDlgItemTextW(window,id,line.c_str());
+    if(lights[row]!=connected){
+        lights[row]=connected;
+        InvalidateRect(GetDlgItem(window,LED_BT+row),nullptr,TRUE);
+    }
+}
+void drawSection(const DRAWITEMSTRUCT& item){
+    auto dc=item.hDC;
+    auto r=item.rcItem;
+    FillRect(dc,&r,background);
+    int saved=SaveDC(dc);
+    auto font=(HFONT)SendMessageW(item.hwndItem,WM_GETFONT,0,0);
+    LOGFONTW lf{};
+    GetObjectW(font,sizeof lf,&lf);
+    lf.lfWeight=FW_SEMIBOLD;
+    auto strong=CreateFontIndirectW(&lf);
+    SelectObject(dc,strong?strong:font);
+    SetTextColor(dc,dark?RGB(130,220,209):RGB(0,96,88));
+    SetBkMode(dc,TRANSPARENT);
+    wchar_t title[96]{};GetWindowTextW(item.hwndItem,title,_countof(title));
+    DrawTextW(dc,title,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+    SIZE size{};
+    GetTextExtentPoint32W(dc,title,(int)wcslen(title),&size);
+    int middle=(r.top+r.bottom)/2;
+    RECT rule{r.left+size.cx+size.cy,middle,r.right,middle+1};
+    SetDCBrushColor(dc,dark?RGB(62,92,108):RGB(176,198,210));
+    if(rule.left<rule.right)FillRect(dc,&rule,(HBRUSH)GetStockObject(DC_BRUSH));
+    RestoreDC(dc,saved);
+    if(strong)DeleteObject(strong);
+}
+void drawLight(const DRAWITEMSTRUCT& item){
+    auto dc=item.hDC;
+    auto r=item.rcItem;
+    FillRect(dc,&r,background);
+    bool green=lights[item.CtlID-LED_BT];
+    COLORREF color=green?(dark?RGB(62,218,155):RGB(0,134,84)):(dark?RGB(255,107,112):RGB(200,43,52));
+    int radius=std::max(2L,std::min(r.right-r.left,r.bottom-r.top)/4);
+    int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
+    int saved=SaveDC(dc);
+    SelectObject(dc,GetStockObject(NULL_PEN));
+    SelectObject(dc,GetStockObject(DC_BRUSH));SetDCBrushColor(dc,color);
+    Ellipse(dc,x-radius,y-radius,x+radius+1,y+radius+1);
+    RestoreDC(dc,saved);
+}
 wstring trayText(State bluetooth,const wstring& device,bool detected,bool joined,const wstring& ssid,
-                 const wstring& models,bool logging){
+                 const wstring& models,bool logging,const wstring& speed={}){
     wstring title=logging?L"Hacksoft Bridge · Logging":L"Hacksoft Bridge";
     array<wstring,3> lines{
         wstring(L"\nBluetooth: ")+bridgeStateLabels[bluetooth],
@@ -291,6 +381,11 @@ wstring trayText(State bluetooth,const wstring& device,bool detected,bool joined
         for(auto& c:names[i])if(c<32||c==127||c==0x2028||c==0x2029)c=L' ';
         if(!names[i].empty())lines[i]+=L" · ";
         room-=lines[i].size();
+    }
+    wstring suffix;
+    if(joined&&!speed.empty()&&room>=speed.size()+9){
+        suffix=L"  "+speed;
+        room-=suffix.size();
     }
     size_t limit=0;
     while(limit<room){
@@ -307,19 +402,22 @@ wstring trayText(State bluetooth,const wstring& device,bool detected,bool joined
             name+=L"…";
         }
         title+=lines[i]+name;
+        if(i==1)title+=suffix;
     }
     return title;
 }
 void iconUpdate(bool add=false){
     tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     tray.uCallbackMessage=Tray;tray.hIcon=networkIcons[connectivityIndex(hotspotActive,adbActive)];
-    auto wifiText=joinedWifi?L"Hotspot connected":hotspotActive?L"Hotspot detected":L"Hotspot not detected";
-    auto adbText=adbActive?L"ADB connected":L"ADB disconnected";
-    auto tip=trayText(state,bluetoothLabel(),hotspotActive,joinedWifi,hotspotLabel,adbLabel,savingLog);
+    auto speed=joinedWifi?speedText(wifiRates):L"";
+    auto device=bluetoothLabel();
+    auto tip=trayText(state,device,hotspotActive,joinedWifi,hotspotLabel,adbLabel,savingLog,speed);
     wcscpy_s(tray.szTip,tip.c_str());
-    wchar_t status[110]{};
-    swprintf_s(status,L"%s   ·   %s",wifiText,adbText);
-    SetDlgItemTextW(window,CONNECTIVITY,status);
+    setStatus(0,state==Online,bridgeStateLabels[state],device);
+    setStatus(1,joinedWifi,joinedWifi?L"Connected":hotspotActive?L"Detected":L"Disconnected",hotspotLabel);
+    setStatus(2,adbActive,adbActive?L"Connected":L"Disconnected",adbLabel);
+    setStatus(3,!mirrorLabel.empty(),mirrorLabel.empty()?L"Disconnected":L"Mirroring",mirrorLabel);
+    SetDlgItemTextW(window,WIFI_RATE,speed.c_str());
     if(!Shell_NotifyIcon(add?NIM_ADD:NIM_MODIFY,&tray)&&!add)Shell_NotifyIcon(NIM_ADD,&tray);
     SendMessage(window,WM_SETICON,ICON_SMALL,(LPARAM)tray.hIcon);
 }
@@ -414,6 +512,7 @@ HFONT face(int size){
     return CreateFontW(-MulDiv(size,GetDpiForWindow(window),72),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
 }
+#include "Preferences.h"
 #include "Desktop.h"
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
@@ -459,6 +558,8 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     case WM_DRAWITEM:{
         auto d=(DRAWITEMSTRUCT*)l;
+        if(d->CtlID>=SECTION_STATUS&&d->CtlID<=SECTION_TOOLS){drawSection(*d);return TRUE;}
+        if(d->CtlID>=LED_BT&&d->CtlID<=LED_MIRROR){drawLight(*d);return TRUE;}
         if(d->CtlID!=MARK)break;
         FillRect(d->hDC,&d->rcItem,background);
         int sz=std::min(d->rcItem.right,d->rcItem.bottom);
@@ -481,7 +582,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                 save(L"Phone",phone);save(L"On",DWORD(1));
             }
             apply(Online);
-            detail(L"Bluetooth connected. Select Turn on mobile hotspot to start sharing and join the saved Wi-Fi network.");
+            detail(L"The bridge is ready.");
             connectivity::onTrustedConnection();
         }else{
             statusChannel.read({});
@@ -599,6 +700,7 @@ extern "C" __declspec(dllexport) int WINAPI HB_RunDesktopV1(HINSTANCE app,LPWSTR
         }
         return 0;
     }
+    preferences::initialize();
     InitCommonControls();
     auto mainWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(IDD_MAIN),nullptr,dialog,0);
     if(!mainWindow)return 1;

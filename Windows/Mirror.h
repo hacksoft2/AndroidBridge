@@ -13,14 +13,8 @@ namespace pairing { bool open(HWND); }
 namespace mirror {
 using namespace setup;
 using std::to_wstring;
-constexpr wchar_t prefs[]=L"Software\\Hacksoft\\Bridge\\Mirror";
-wstring read(const wstring& key){
-    wchar_t buf[1024]{};DWORD n=sizeof buf;
-    return RegGetValueW(HKEY_CURRENT_USER,prefs,key.c_str(),RRF_RT_REG_SZ,nullptr,buf,&n)==ERROR_SUCCESS?buf:L"";
-}
-void write(const wstring& key,const wstring& val){
-    RegSetKeyValueW(HKEY_CURRENT_USER,prefs,key.c_str(),REG_SZ,val.c_str(),(DWORD)((val.size()+1)*2));
-}
+using preferences::read;
+using preferences::write;
 struct Phone {
     wstring id,serial,label;
     bool wireless=false;
@@ -82,10 +76,14 @@ struct Wifi{
         WlanFreeMemory(interfaces);
     }
     ~Wifi(){if(client)WlanCloseHandle(client,nullptr);}
-    wstring connected(GUID id,wstring* ssid=nullptr){
+    wstring connected(GUID id,wstring* ssid=nullptr,StatusFrame* rates=nullptr){
         WLAN_CONNECTION_ATTRIBUTES* attr=nullptr;DWORD n=0;
         if(WlanQueryInterface(client,&id,wlan_intf_opcode_current_connection,nullptr,&n,(void**)&attr,nullptr))return {};
         wstring current=attr->isState==wlan_interface_state_connected?attr->strProfileName:L"";
+        if(rates&&!current.empty()){
+            rates->rx=attr->wlanAssociationAttributes.ulRxRate;
+            rates->tx=attr->wlanAssociationAttributes.ulTxRate;
+        }
         if(ssid&&!current.empty()){
             const auto& network=attr->wlanAssociationAttributes.dot11Ssid;
             if(network.uSSIDLength&&network.uSSIDLength<=sizeof(network.ucSSID))
