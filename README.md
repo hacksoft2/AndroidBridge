@@ -20,6 +20,10 @@ Use **ADB setup** to download [Google’s standalone Platform-Tools](https://dev
 
 Use **Movie viewing** to trim black bars and fit the picture to the desktop. See the [Windows tools guide](docs/MANUAL.md#windows-tools) for connection modes, recording, screen controls and app management.
 
+### Windows installer and first launch
+
+The source build creates `HacksoftBridge-Setup-1.2.0-x64.exe`. The installer includes Android app 1.0.1 and runs for the current Windows account. The original preview links below point to older portable files. On first launch, **Start with Windows** is optional and off by default. Use **Next** to set up the phone over USB. See [Install the apps](docs/MANUAL.md#install-the-apps).
+
 ## Get started
 
 | Device | Requirements | Download |
@@ -86,6 +90,18 @@ dir /s /b artifacts\publish\*-Signed.apk
 The expected package is `artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk`. If automatic discovery fails, pass `-p:AndroidSdkDirectory="..."`, `-p:AndroidNdkDirectory="..."` and `-p:JavaSdkDirectory="..."` to the same publish command with your local paths. See [Phone/Hacksoft.Bridge.csproj](Phone/Hacksoft.Bridge.csproj).
 
 Your build uses your local signing identity. A package signed with a different key cannot update the installed preview in place. Read [Updates and removal](docs/MANUAL.md#updates-and-removal) before switching builds. Keep private signing keys outside the repository.
+
+### Build the Windows installer
+
+Build the Android app first. Install or unpack NSIS 3.11 and point `MAKENSIS` to its compiler if it is outside PATH. From the repository root, run these commands in Command Prompt.
+
+```bat
+set "MAKENSIS=C:\Tools\nsis-3.11\makensis.exe"
+set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk"
+Windows\build.cmd installer
+```
+
+Use absolute paths. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.2.0-x64.exe`. The installer requires a signed 1.0.1 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ## Run the tests
 

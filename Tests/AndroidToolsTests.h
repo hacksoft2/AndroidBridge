@@ -15,7 +15,57 @@ string xml(std::initializer_list<std::pair<string,string>> entries){
             "\" text=\""+text+"\" enabled=\"true\" bounds=\"[10,20][110,220]\"/>";
     return result+"</hierarchy>";
 }
+void setupWizardTests(){
+    // Simulate a USB phone next to wireless, emulated and unauthorized transports.
+    wstring listing=L"usb-test device model:Demo_USB transport_id:7\n"
+        L"192.0.2.2:5555 device model:Wireless transport_id:8\n"
+        L"adb-wireless._adb-tls-connect._tcp device transport_id:10\n"
+        L"emulator-5554 device transport_id:3\npending unauthorized transport_id:5\n";
+    wstring platform=L"36",abi=L"armeabi-v7a,arm64-v8a",user=L"0",serial=L"usb-test",answer=L"Success";
+    int installs=0,launches=0;
+    auto query=[&](const wstring& arg)->wstring{
+        if(arg==L"devices -l")return listing;
+        if(arg==L"-d get-serialno")return serial;
+        if(arg==L"-t 7 get-devpath")return L"unknown";
+        if(arg==L"-t 7 get-state")return L"device";
+        if(arg==L"-t 7 shell am get-current-user")return user;
+        if(arg==L"-t 7 shell getprop ro.build.version.sdk")return platform;
+        if(arg==L"-t 7 shell getprop ro.product.cpu.abilist")return abi;
+        if(arg==L"-t 7 install -r --user 0 \"demo.apk\""){++installs;return answer;}
+        if(arg==L"-t 7 shell am start --user 0 -n ca.hacksoft.bridge/.MainActivity"){++launches;return L"Starting: Intent";}
+        throw std::runtime_error("unexpected setup command");
+    };
+    auto usb=onboarding::usbDevices(listing,query);
+    check(usb.size()==1&&usb[0].id==L"7"&&usb[0].serial==serial);
+    auto reject=[&](const onboarding::UsbDevice& chosen){
+        bool refused=false;
+        try{onboarding::install(chosen,L"demo.apk",query);}catch(const Stop&){refused=true;}
+        check(refused);
+    };
+    auto changed=usb[0];changed.id=L"8";reject(changed);
+    serial=L"other";reject(usb[0]);serial=L"usb-test";
+    platform=L"35";reject(usb[0]);platform=L"36";
+    abi=L"x86_64";reject(usb[0]);abi=L"arm64-v8a";
+    user=L"10";reject(usb[0]);user=L"0";
+    check(installs==0&&launches==0);
+    answer=L"Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE]";reject(usb[0]);
+    answer=L"Failure [INSTALL_FAILED_VERSION_DOWNGRADE]";reject(usb[0]);
+    check(installs==2&&launches==0);
+    answer=L"Performing Streamed Install\nSuccess";
+    auto done=onboarding::install(usb[0],L"demo.apk",query);
+    check(installs==3&&launches==1&&done.find(L"Installed.")==0);
+    auto testKey=L"Software\\Hacksoft\\Test-"+toolsUi::guid();
+    auto path=L"C:\\Test Folder\\HacksoftBridge.exe";
+    try{
+        startup::configure(true,path,testKey.c_str());
+        check(startup::registered(testKey.c_str())==L"\"C:\\Test Folder\\HacksoftBridge.exe\" --tray");
+        startup::configure(false,path,testKey.c_str());
+        check(startup::registered(testKey.c_str()).empty());
+    }catch(...){RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());throw;}
+    RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());
+}
 void automationTests(){
+    setupWizardTests();
     for(auto dpi:{96,120,144,192,240,288})for(auto screen:{SIZE{800,600},SIZE{1280,720},SIZE{1920,1080},SIZE{1080,1920},SIZE{3840,2160}}){
         auto frame=desktop::fit(1216,735,screen.cx-50,screen.cy-105,120,dpi);
         check(frame.ratio>=0.85*dpi/120-0.0001);

@@ -46,7 +46,7 @@ static UINT restartMessage;
 static HICON icons[4];
 static HFONT heading,fontCode;
 static HBRUSH background;
-static bool dark;
+static bool dark, trayLaunch=false, runSetup=false;
 static State state=Off;
 static UINT generation=0;
 static std::atomic<UINT> revision{0};
@@ -332,18 +332,17 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 #include "Mirror.h"
+#include "Startup.h"
 #include "ToolsUi.h"
+#include "Onboarding.h"
 #include "Logcat.h"
 INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(restartMessage && msg==restartMessage){iconUpdate(true);return TRUE;}
     switch(msg){
     case WM_INITDIALOG:{
         window=h;restartMessage=RegisterWindowMessageW(L"TaskbarCreated");theme();
-        try{
-            if(setup::sdkAdb().empty()&&setup::managedAdb().empty()&&!get<DWORD>(L"OfferedSetup",RRF_RT_REG_DWORD,0)){
-                save(L"OfferedSetup",DWORD(1));PostMessage(h,WM_COMMAND,SETUP_TOOLS,0);
-            }
-        }catch(const setup::Stop&){}
+        if(!trayLaunch&&(runSetup||!get<DWORD>(L"WelcomeComplete",RRF_RT_REG_DWORD,0)))
+            PostMessage(h,WM_APP+57,0,0);
         heading=face(16);fontCode=face(14);
         SendDlgItemMessage(h,HEAD,WM_SETFONT,(WPARAM)heading,0);
         SendDlgItemMessage(h,CODE,WM_SETFONT,(WPARAM)fontCode,0);
@@ -411,6 +410,9 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                    L"Could not pair. On the phone select this PC in Hacksoft Bridge, then click Pair here within 90 seconds.");
         }
         return TRUE;
+    case WM_APP+57:
+        if(IsWindowEnabled(h)){show();onboarding::open(h);}
+        return TRUE;
     case WM_APP+18:
         if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))) {
             sendHotspot=true;button(HOTSPOT,false);
@@ -453,7 +455,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                 sendHotspot=true;button(HOTSPOT,false);detail(L"Waiting for a reply from your phone…");
             }break;
         case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
-        case QUITAPP:logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);EndDialog(h,0);break;
+        case QUITAPP:logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(h);PostQuitMessage(0);break;
         }
         return TRUE;
     }
@@ -490,13 +492,26 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR argv,int){
             return 0;
         }catch(...){return 3;}
     }
+    trayLaunch=wstring(argv)==L"--tray";
+    runSetup=wstring(argv)==L"--setup";
     auto singleton=CreateMutexW(nullptr,FALSE,L"Local\\Hacksoft.Bridge.Client.1");
     if(singleton && GetLastError()==ERROR_ALREADY_EXISTS){
         auto prev=FindWindowW(L"#32770",L"Hacksoft Bridge");
-        if(prev){ShowWindow(prev,SW_RESTORE);SetForegroundWindow(prev);}
+        if(prev&&!trayLaunch){
+            ShowWindow(prev,SW_RESTORE);SetForegroundWindow(GetLastActivePopup(prev));
+            if(runSetup)PostMessage(prev,WM_APP+57,0,0);
+        }
         return 0;
     }
     InitCommonControls();
-    auto result=DialogBoxParamW(app,MAKEINTRESOURCEW(IDD_MAIN),nullptr,dialog,0);
-    ExitProcess(result==-1?1:0);
+    auto mainWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(IDD_MAIN),nullptr,dialog,0);
+    if(!mainWindow)return 1;
+    if(!trayLaunch)ShowWindow(mainWindow,SW_SHOWNORMAL);
+    MSG msg{};
+    while(GetMessageW(&msg,nullptr,0,0)>0){
+        if(logcat::current&&IsDialogMessageW(logcat::current->h,&msg))continue;
+        if(IsDialogMessageW(mainWindow,&msg))continue;
+        TranslateMessage(&msg);DispatchMessageW(&msg);
+    }
+    ExitProcess(0);
 }

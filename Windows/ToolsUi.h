@@ -24,12 +24,13 @@ struct Panel {
     virtual void command(int id,int event)=0;
     virtual void finish(const wstring& error)=0;
     virtual void progress(){}
+    virtual void poll(){}
     virtual void close(){
         if(!job.valid())EndDialog(h,0);
         else{closing=true;cancel=true;}
     }
     void tick(){
-        if(!job.valid())return;
+        if(!job.valid()){poll();return;}
         if(job.wait_for(std::chrono::seconds(0))!=std::future_status::ready){progress();return;}
         wstring error;
         try{job.get();}
@@ -290,7 +291,10 @@ wstring newFile(bool image,bool kernel=false){
 struct Settings:Panel {
     wstring shot,log;
     void display(){text(FL_SHOT,shot);text(FL_LOG,log);}
-    void init()override{shot=dir(true);log=dir(false);display();}
+    void init()override{
+        shot=dir(true);log=dir(false);display();
+        CheckDlgButton(h,FL_STARTUP,startup::enabled()?BST_CHECKED:BST_UNCHECKED);
+    }
     void choose(wstring& path){
         struct Apartment{
             HRESULT result=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
@@ -311,11 +315,17 @@ struct Settings:Panel {
     }
     void command(int id,int event)override{
         if(event!=BN_CLICKED)return;
+        if(id==FL_SETUP){
+            onboarding::open(h);
+            CheckDlgButton(h,FL_STARTUP,startup::enabled()?BST_CHECKED:BST_UNCHECKED);
+        }
         if(id==FL_PICK_SHOT)choose(shot);
         if(id==FL_PICK_LOG)choose(log);
         if(id==FL_DEFAULT){shot=defaultDir(true);log=defaultDir(false);display();}
         if(id==FL_SAVE){
             ensure(shot);ensure(log);
+            auto autostart=IsDlgButtonChecked(h,FL_STARTUP)==BST_CHECKED;
+            if(autostart!=startup::enabled())startup::set(autostart);
             for(bool image:{true,false}){
                 auto value=image?shot:log;
                 if(value==defaultDir(image))value.clear();

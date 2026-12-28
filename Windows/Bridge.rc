@@ -2,6 +2,32 @@
 #include "resource.h"
 #pragma code_page(65001)
 BRIDGEICON ICON "bridge.ico"
+#ifdef INCLUDE_PHONE
+PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
+#endif
+1 VERSIONINFO
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Hacksoft"
+            VALUE "FileDescription", "Hacksoft Bridge"
+            VALUE "FileVersion", "1.2.0"
+            VALUE "OriginalFilename", "HacksoftBridge.exe"
+            VALUE "ProductName", "Hacksoft Bridge"
+            VALUE "ProductVersion", "1.2.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
 PK_LABELS RCDATA "obj\\PackageLabels.jar"
 IDD_MIRROR DIALOGEX 0,0,608,294
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -142,7 +168,36 @@ BEGIN
     PUSHBUTTON "Install Platform-Tools",IN_GO,12,209,191,21
     PUSHBUTTON "Close",IDCANCEL,211,209,121,21
 END
-IDD_FOLDERS DIALOGEX 0,0,409,190
+IDD_WELCOME DIALOGEX 0,0,403,196
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Set up Hacksoft Bridge"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Welcome to Hacksoft Bridge",W_TITLE,15,12,373,24
+    LTEXT "Choose how Bridge starts on this PC. You can change this later in Settings.",-1,16,43,371,25
+    AUTOCHECKBOX "Start with Windows",W_STARTUP,16,72,365,18
+    LTEXT "When you sign in, Bridge will run in the system tray. It will keep your Bluetooth preference. Logging and mirroring stay off.",-1,28,94,350,29
+    LTEXT "Next, you can install the Android app over USB or skip phone setup.",-1,16,130,371,22
+    PUSHBUTTON "Decide later",W_LATER,15,161,96,22
+    PUSHBUTTON "Save and finish",W_FINISH,170,161,105,22
+    DEFPUSHBUTTON "Next",W_NEXT,282,161,106,22
+END
+IDD_PHONE DIALOGEX 0,0,432,259
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Install Hacksoft Bridge on Android"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Install the Android app",P_TITLE,14,10,310,24
+    PUSHBUTTON "ADB setup…",P_TOOLS,324,12,94,20
+    LTEXT "1. Connect the phone with a USB data cable. Enable USB debugging in Developer options and approve this computer on the unlocked phone.",-1,15,43,401,31
+    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Bridge 1.0.1 on Android 16 or later with ARM64 support.",-1,15,77,401,32
+    COMBOBOX P_DEVICES,15,114,300,97,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Refresh USB",P_REFRESH,321,113,97,19
+    LTEXT "",P_STATE,15,142,402,66,SS_NOPREFIX
+    DEFPUSHBUTTON "Install and open on phone",P_INSTALL,15,220,249,24
+    PUSHBUTTON "Finish",P_DONE,271,220,147,24
+END
+IDD_FOLDERS DIALOGEX 0,0,409,224
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Hacksoft Bridge settings"
 FONT 9, "Segoe UI"
@@ -153,10 +208,12 @@ BEGIN
     LTEXT "Android log folder  ·  logcat and dmesg",-1,12,55,381,14
     EDITTEXT FL_LOG,12,71,305,18,ES_AUTOHSCROLL | ES_READONLY
     PUSHBUTTON "Browse…",FL_PICK_LOG,323,70,74,20
-    LTEXT "New files use these folders. A running log stays in its current file.",FL_STATUS,12,99,385,38,SS_NOPREFIX
-    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,154,120,22
-    DEFPUSHBUTTON "Save",FL_SAVE,196,154,96,22
-    PUSHBUTTON "Cancel",IDCANCEL,299,154,98,22
+    AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,12,102,245,18
+    PUSHBUTTON "Run setup wizard…",FL_SETUP,264,101,133,20
+    LTEXT "New files use these folders. A running log stays in its current file.",FL_STATUS,12,133,385,38,SS_NOPREFIX
+    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,188,120,22
+    DEFPUSHBUTTON "Save",FL_SAVE,196,188,96,22
+    PUSHBUTTON "Cancel",IDCANCEL,299,188,98,22
 END
 IDD_MAIN DIALOGEX 0,0,500,251
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
@@ -229,25 +286,4 @@ BEGIN
     LTEXT "",SETUP_INFO,16,81,282,85
     PUSHBUTTON "Continue",SETUP_NEXT,16,173,136,22
     PUSHBUTTON "Cancel",IDCANCEL,162,173,136,22
-END
-1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
-FILEOS VOS_NT_WINDOWS32
-FILETYPE VFT_APP
-BEGIN
- BLOCK "StringFileInfo"
- BEGIN
-  BLOCK "040904b0"
-  BEGIN
-   VALUE "CompanyName", "Hacksoft"
-   VALUE "FileDescription", "Hacksoft Bluetooth hotspot bridge"
-   VALUE "ProductName", "Hacksoft Bridge"
-   VALUE "ProductVersion", "1.1.0"
-  END
- END
- BLOCK "VarFileInfo"
- BEGIN
-   VALUE "Translation", 0x0409, 1200
- END
 END
