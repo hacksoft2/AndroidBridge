@@ -1,0 +1,6 @@
+<resources>
+  <style name="BridgeTheme" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:colorAccent">#69E4CB</item>
+    <item name="android:windowBackground">#0D1823</item>
+  </style>
+</resources>

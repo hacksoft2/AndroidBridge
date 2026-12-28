@@ -6,7 +6,7 @@ if (Proof.Code(key)!=Console.ReadLine()) throw new InvalidDataException("Code mi
 using var alt=ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var q=alt.ExportParameters(false).Q;
 var other=q.X!.Concat(q.Y!).ToArray();
-foreach(char op in "PCH\u008c"){
+foreach(char op in "PCH\u008cF"){
     var bytes=Read();
     var challenge=bytes[..33];
     var sig=Read();

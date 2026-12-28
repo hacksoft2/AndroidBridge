@@ -21,7 +21,8 @@ internal static class Proof
             if(rates.Length!=8 || (command&8)==0 || !challenge.AsSpan(1,8).SequenceEqual("HBS2RATE"u8))return false;
         }else if(!rates.IsEmpty)return false;
         bool status = IsStatus(command) && challenge.AsSpan(1,4).SequenceEqual("HBS2"u8);
-        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status)) return false;
+        bool files=command=='F' && challenge.AsSpan(1,12).SequenceEqual("HBS2RATEFILE"u8);
+        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status && !files)) return false;
         try {
             using var signer = ECDsa.Create(new ECParameters {
                 Curve = ECCurve.NamedCurves.nistP256,

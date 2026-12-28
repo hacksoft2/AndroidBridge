@@ -32,6 +32,7 @@ constexpr Entry entries[]={
     {L"Phone SSID",L"WiFi",L"PhoneSSID"},
     {L"Hotspot choice",L"WiFi",L"HotspotChoice"},
     {L"ScreenshotFolder",L"ADB",L"ScreenshotFolder",true},
+    {L"ReceiveFolder",L"ADB",L"ReceiveFolder",true},
     {L"LogFolder",L"ADB",L"LogFolder",true},
     {L"ToolsVersion",L"ADB",L"ToolsVersion",true},
 };

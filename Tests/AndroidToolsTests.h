@@ -165,6 +165,19 @@ void trayAndThemeTests(){
     joiningHotspot=true;check(!connectivity::canConnectAdb());joiningHotspot=false;
 }
 void automationTests(){
+    check(useDark(0,0)&&!useDark(0,1)&&useDark(1,1)&&!useDark(2,0));
+    check(incoming::safe(L"File 1.pdf")&&incoming::safe(L"Photo.jpg"));
+    for(auto bad:{L"../test",L"\\host",L"CON.txt",L"file.txt:ads",L"file.",L"nul",L"AUX.zip",L"C:\\file",L"bad\u202efile"})
+        check(!incoming::safe(bad));
+    {
+        auto path=std::filesystem::temp_directory_path()/toolsUi::guid();
+        check(std::filesystem::create_directory(path));
+        {incoming::Partial first(path);first.commit(L"demo.txt");}
+        {incoming::Partial second(path);second.commit(L"demo.txt");}
+        {incoming::Partial canceled(path);}
+        check(std::filesystem::remove(path/L"demo.txt")&&std::filesystem::remove(path/L"demo (1).txt"));
+        check(std::filesystem::remove(path));
+    }
     // Work on a private, disposable key. A second run must preserve current values.
     auto registry=L"Software\\Hacksoft\\MigrationTest-"+toolsUi::guid();
     try{

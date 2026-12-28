@@ -198,6 +198,11 @@ struct StatusChannel {
     }
 };
 static StatusChannel statusChannel;
+namespace incoming {
+    constexpr UINT Offer=WM_APP+71,Done=WM_APP+72;
+    bool available();
+    void receive(Link& link);
+}
 void worker(UINT rev,ULONGLONG address,bool pairing){
     try{
         Key key;key.Open(pairing);
@@ -224,14 +229,16 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                     }else{
                         check(hello[0]=='B');
                         const bool reports=trusted&&!memcmp(hello.data()+1,"HBS2",4);
-                        if(trusted){
+                        const bool files=trusted&&!memcmp(hello.data()+1,"HBS2RATEFILE",12);
+                        if(trusted&&!files){
                             auto end=GetTickCount64()+10000;
                             while(GetTickCount64()<end && !sendHotspot){
                                 if(reports&&statusChannel.read(marker)!=lastStatus)break;
                                 if(link.ready(false,100))throw std::runtime_error("Link closed");
                             }
                         }
-                        if(trusted&&sendHotspot.exchange(false))hello[33]='H';
+                        if(files)hello[33]='F';
+                        else if(trusted&&sendHotspot.exchange(false))hello[33]='H';
                         else if(reports){lastStatus=statusChannel.read(marker);hello[33]=lastStatus.flags;}
                         else hello[33]='C';
                     }
@@ -254,6 +261,8 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         marker.assign((const char*)hello.data()+1,12);
                         trusted=true;pairing=false;
                         PostMessage(window,Changed,rev,Online);
+                    } else if(hello[33]=='F'){
+                        check(reply=='O');incoming::receive(link);
                     } else if(hello[33]=='H'){
                         check(reply=='O'||reply=='M'||reply=='R');
                         PostMessage(window,Result,rev,reply);
@@ -481,6 +490,7 @@ HMENU trayMenu(bool blocked){
     AppendMenu(m,MF_STRING,LOG_TOOLS,L"Android message log");
     AppendMenu(m,MF_STRING|(savingLog?MF_CHECKED:MF_UNCHECKED),LOG_TOGGLE,L"Save Android log to PC");
     AppendMenu(m,MF_STRING,DEV_TOOLS,L"Device and files");
+    if(incoming::available())AppendMenu(m,MF_STRING|(blocked?MF_GRAYED:0),RECEIVE_FILES,L"Receive files…");
     AppendMenu(m,MF_STRING,SETUP_TOOLS,L"ADB setup");
     AppendMenu(m,MF_STRING,SETTINGS_TOOLS,L"Settings…");
     AppendMenu(m,MF_STRING,MANUAL_OPEN,L"User manual");
@@ -504,10 +514,15 @@ void menu(){
     DestroyMenu(m);
     if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
 }
+DWORD themePreference(){
+    auto pref=get<DWORD>(L"Theme",RRF_RT_REG_DWORD,0);
+    return pref<=2?pref:0;
+}
+bool useDark(DWORD choice,DWORD light){return choice==1||(choice!=2&&!light);}
 void theme(){
     DWORD light=1,n=sizeof light;
     RegGetValueW(HKEY_CURRENT_USER,L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",L"AppsUseLightTheme",RRF_RT_REG_DWORD,nullptr,&light,&n);
-    dark=!light;
+    dark=useDark(themePreference(),light);
     BOOL value=dark;DwmSetWindowAttribute(window,20,&value,sizeof value);
     if(background)DeleteObject(background);
     background=CreateSolidBrush(dark?RGB(18,32,45):RGB(243,248,252));
@@ -521,10 +536,15 @@ HFONT face(int size){
 #include "Desktop.h"
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
+HWND bridgeWindow(){
+    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.5.0");
+    return found?found:FindWindowW(L"#32770",L"Hacksoft Android Bridge");
+}
 #include "Mirror.h"
 #include "Startup.h"
 #include "Connectivity.h"
 #include "ToolsUi.h"
+#include "Incoming.h"
 #include "Manual.h"
 #include "Onboarding.h"
 #include "Logcat.h"
@@ -609,6 +629,10 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                    L"Could not pair. On the phone select this PC in Hacksoft Android Bridge, then click Pair here within 90 seconds.");
         }
         return TRUE;
+    case incoming::Offer:incoming::notify();return TRUE;
+    case incoming::Done:
+        if(w==generation)notices::post(l==1?L"Files saved from Android.":L"Transfer stopped. Check the destination for completed files.",l!=1);
+        return TRUE;
     case WM_APP+57:
         if(IsWindowEnabled(h)){show();onboarding::open(h);}
         return TRUE;
@@ -626,6 +650,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         case LOG_TOOLS:logcat::open();break;
         case LOG_TOGGLE:logcat::toggle();break;
         case DEV_TOOLS:fileTools::open(h);break;
+        case RECEIVE_FILES:incoming::accept();break;
         case SETUP_TOOLS:installer::open(h);break;
         case MANUAL_OPEN:manual::open(h);break;
         case SETTINGS_TOOLS:folders::open(h);break;
@@ -662,6 +687,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     case Tray:
         if(!IsWindowEnabled(h)&&l!=WM_RBUTTONUP){SetForegroundWindow(GetLastActivePopup(h));return TRUE;}
+        if(l==NIN_BALLOONUSERCLICK&&incoming::available())incoming::accept();
         if(l==WM_LBUTTONUP)show();
         if(l==WM_RBUTTONUP)menu();
         return TRUE;
@@ -700,7 +726,7 @@ extern "C" __declspec(dllexport) int WINAPI HB_RunDesktopV1(HINSTANCE app,LPWSTR
     runSetup=wstring(argv)==L"--setup";
     auto singleton=CreateMutexW(nullptr,FALSE,L"Local\\Hacksoft.Bridge.Client.1");
     if(singleton && GetLastError()==ERROR_ALREADY_EXISTS){
-        auto prev=FindWindowW(L"#32770",L"Hacksoft Android Bridge");
+        auto prev=bridgeWindow();
         if(prev&&!trayLaunch){
             ShowWindow(prev,SW_RESTORE);SetForegroundWindow(GetLastActivePopup(prev));
             if(runSetup)PostMessage(prev,WM_APP+57,0,0);

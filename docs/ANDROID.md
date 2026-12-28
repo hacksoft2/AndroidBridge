@@ -25,14 +25,25 @@ Connected means a PC has authenticated. Saved means it can reconnect. The notifi
 
 To remove access, tap Forget under the computer name and confirm its address suffix. This disconnects that PC and keeps other approvals. Removing the last computer stops the bridge. Forget the phone in the Windows app too if you have access to that PC. Remove the Bluetooth pairing separately in Android settings if needed.
 
+## Send files to a PC
+Connect your trusted PC over Bluetooth. On the phone, tap Send files to PC and select up to 32 files. You can also use Share in another app and choose Send to PC · Hacksoft. Shared text or a link becomes a text file.
+
+Choose the PC if more than one is connected. Check the list and tap Send. On Windows, click the notification or choose Receive files in the tray menu within two minutes. Check the names and choose a local folder. Cancel to decline. Existing files are preserved.
+
+Keep both bridges on. Bluetooth works without ADB or Wi-Fi. Large files can take time. Hotspot requests on this connection wait during a transfer. If interrupted, check the destination for completed files before trying again. Use USB and Device and files in Windows for larger transfers.
+
 ## Quick Settings and power
 Tap Add bridge tile and approve. Open Quick Settings, edit the tile layout and drag Hacksoft Android Bridge to a convenient position. Available positions depend on your phone.
 
 Tap the tile to turn the bridge on or off. Hold the tile to open this app. Unlock the phone if requested. After an app update or phone restart, turn the tile on again if it is off.
 
+While the bridge is on, its status stays in the notification panel. Android can allow a swipe when the phone is unlocked. The bridge requests a silent refresh after dismissal. Keep notifications enabled. Turn off the tile to remove the status.
+
 Turning off the bridge stops new Bluetooth requests and disconnects computers. To stop sharing mobile data, turn off Mobile Hotspot in Android settings.
 
 ## Start the hotspot
+For setup instructions, scroll to Help at the bottom of the app. Tap Hotspot setup. User manual opens this guide.
+
 1. Set up the phone hotspot with a strong password. Turn it on manually the first time.
 
 2. Connect the PC in Windows Wi-Fi settings. Save the network. In Bridge Settings on Windows, choose the profile or use Read from phone with one authorized phone. Windows keeps the Wi-Fi password.
@@ -42,7 +53,7 @@ Turning off the bridge stops new Bluetooth requests and disconnects computers. T
 The hotspot name can differ from the Bluetooth name. If you rename the hotspot, save the new network on the PC and update its profile.
 
 ## Samsung automatic hotspot
-On supported Galaxy phones, open Set up automatic hotspot on the PC with one authorized USB device. Keep the phone unlocked. Check the instructions before granting access. Notification access lets Samsung Modes and Routines read other notifications too.
+On the PC, select Set up automatic hotspot. Use an authorized USB or wireless ADB connection. Keep your Galaxy phone unlocked in portrait mode. Setup checks for an existing routine and creates one if missing. If it finds a possible match, review it before you make changes. Check the instructions before granting access. Notification access lets Samsung Modes and Routines read other notifications too.
 
 For manual setup, open Modes and Routines and add a routine. For If, select Notification received. Choose only Hacksoft Android Bridge. Set the keyword to Hotspot request approved. For Then, select Mobile Hotspot and On. Save one routine. Keep notifications and the Automatic hotspot channel enabled.
 

@@ -188,3 +188,7 @@
 #define MANUAL_LIST 706
 #define MANUAL_TEXT 707
 #define MANUAL_COUNT 708
+#define FL_THEME 709
+#define FL_INBOX 710
+#define FL_PICK_INBOX 711
+#define RECEIVE_FILES 712

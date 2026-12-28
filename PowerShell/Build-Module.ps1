@@ -1,6 +1,6 @@
 #Requires -Version 7.2
 [CmdletBinding()]
-param()
+param([string]$HelpFeedPath)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -22,6 +22,11 @@ try {
     if ((Get-FileHash "$module\$($dll.Name)").Hash -ne (Get-FileHash $dll.FullName).Hash) {
         throw 'Module DLL does not match the desktop build.'
     }
+    & "$PSScriptRoot\Build-Help.ps1" -ModulePath $module -FeedPath $HelpFeedPath
+    # Direct the packaged functions to the localized help that Update-Help replaces.
+    $script = Join-Path $module 'HacksoftBridge.psm1'
+    $body = (Get-Content -Raw -LiteralPath $script) -replace '(?s)<#\s*\.SYNOPSIS.*?#>', '# .EXTERNALHELP HacksoftBridge.psm1-Help.xml'
+    Set-Content -LiteralPath $script -Value $body -Encoding utf8
     Compress-PSResource -Path $module -DestinationPath $stage
     $package = Get-Item -LiteralPath "$stage\HacksoftBridge.$version.nupkg"
     $zip = "HacksoftBridge-PowerShell-$version-x64.zip"

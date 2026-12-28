@@ -9,9 +9,17 @@ using Timer = System.Threading.Timer;
 
 namespace Hacksoft.Bridge;
 
+// Android 14+ lets the user swipe an ongoing status away. A dismissal can
+// refresh a running listener, but it must never start a stopped service.
+[BroadcastReceiver(Name="ca.hacksoft.bridge.StatusDismissed",Exported=false)]
+public sealed class StatusDismissed : BroadcastReceiver
+{
+    public override void OnReceive(Context? context,Intent? intent) => BridgeService.Current?.RestoreNotice();
+}
+
 [Service(Name="ca.hacksoft.bridge.ReceiverService", Exported=false,
          ForegroundServiceType=ForegroundService.TypeConnectedDevice)]
-public sealed class BridgeService : Service
+public sealed partial class BridgeService : Service
 {
     internal static BridgeService? Current;
     internal static string Status = "Bridge off";
@@ -70,6 +78,7 @@ public sealed class BridgeService : Service
         internal byte[]? Tag;
         internal int Status=-1;
         internal uint Rx,Tx;
+        internal FileOffer? Offer;
     }
     readonly Dictionary<string,Peer> peers=new(StringComparer.OrdinalIgnoreCase);
     readonly ActiveComputers<Peer> active=new();
@@ -87,6 +96,7 @@ public sealed class BridgeService : Service
         if(!Live(peer))return;
         peers.Remove(peer.Address);
         peer.Closed.Cancel();
+        peer.Offer?.Finish("Transfer interrupted. Reconnect and try again.");
         if(active.Remove(peer)){
             Connected=active.Displayed!=null;
             if(marker!=null)marker.Tag=active.Displayed?.Tag;
@@ -145,7 +155,16 @@ public sealed class BridgeService : Service
             .SetSmallIcon(Resource.Drawable.bridge)!.SetContentTitle("Hacksoft Android Bridge")!
             .SetContentText(Connected&&text=="Computer connected" ? lines[0] : text)!
             .SetContentIntent(PendingIntent.GetActivity(this,1,Screen(this),PendingIntentFlags.Immutable))!
-            .SetStyle(expanded)!.SetOngoing(true)!.SetOnlyAlertOnce(true)!.SetVisibility(NotificationVisibility.Private)!.Build()!;
+            .SetDeleteIntent(PendingIntent.GetBroadcast(this,41,new Intent(this,typeof(StatusDismissed)),PendingIntentFlags.Immutable))!
+            .SetStyle(expanded)!.SetOngoing(true)!.SetAutoCancel(false)!.SetOnlyAlertOnce(true)!.SetVisibility(NotificationVisibility.Private)!.Build()!;
+    }
+    internal async void RestoreNotice(){
+        if(stopped||Current!=this)return;
+        try{
+            // Let System UI finish removing the old row. No polling or new alert.
+            await Task.Delay(600,lifetime.Token);
+            if(!stopped&&Current==this)RefreshNotice();
+        }catch(System.OperationCanceledException){}
     }
     void RefreshNotice(){
         MainExecutor!.Execute(new Java.Lang.Runnable(()=>{
@@ -212,7 +231,7 @@ public sealed class BridgeService : Service
             stopped=true;
             closing=peers.Values.ToArray();
             peers.Clear();
-            foreach(var peer in closing){active.Remove(peer);peer.Closed.Cancel();}
+            foreach(var peer in closing){active.Remove(peer);peer.Closed.Cancel();peer.Offer?.Finish("Bridge stopped.");}
             lifetime.Cancel();
             confirmation?.TrySetResult(false);
             Code=null;
@@ -303,6 +322,9 @@ public sealed class BridgeService : Service
         while(!stopped&&!peer.Closed.IsCancellationRequested){
             var challenge=RandomNumberGenerator.GetBytes(33);
             if(peer.Tag!=null)"HBS2RATE"u8.CopyTo(challenge.AsSpan(1));
+            FileOffer? offer;
+            lock(gate)offer=peer.Offer;
+            if(offer!=null)"HBS2RATEFILE"u8.CopyTo(challenge.AsSpan(1));
             challenge[0]=(byte)(pairing?'P':'B');
             output.Write(challenge);output.Flush();
             int cmd=input.ReadByte();
@@ -351,6 +373,19 @@ public sealed class BridgeService : Service
                         if(peer==active.Displayed)RefreshNotice();
                     }
                 }else if(cmd=='H')Focus(peer);
+            }
+            if(offer!=null){
+                if(cmd=='F'){
+                    lock(gate)if(!Live(peer)||peer.Offer!=offer)return;
+                    watchdog.Change(150000,Timeout.Infinite);
+                    output.WriteByte((byte)'O');
+                    Transfer(offer,input,output,watchdog,peer.Closed.Token);
+                    lock(gate)peer.Offer=null;
+                    watchdog.Change(45000,Timeout.Infinite);
+                    continue;
+                }
+                offer.Finish("Update Hacksoft Android Bridge on the PC to receive files.");
+                lock(gate)peer.Offer=null;
             }
             if(cmd=='H')result=await RequestHotspot(peer);
             watchdog.Change(45000,Timeout.Infinite);

@@ -11,7 +11,8 @@ try {
     Expand-Archive -LiteralPath "$root\Binaries\HacksoftBridge-PowerShell-$version-x64.zip" -DestinationPath $dir
     [IO.Compression.ZipFile]::ExtractToDirectory("$root\Binaries\HacksoftBridge.$version.nupkg","$dir\package")
     $module = "$dir\HacksoftBridge"
-    foreach ($file in 'HacksoftBridge.Core.dll','HacksoftBridge.psm1','Native.cs','HacksoftBridge.psd1','LICENSE.txt','README.md') {
+    foreach ($file in 'HacksoftBridge.Core.dll','HacksoftBridge.psm1','Native.cs','HacksoftBridge.psd1','LICENSE.txt','README.md',
+        'en-GB\HacksoftBridge.psm1-Help.xml','en-US\HacksoftBridge.psm1-Help.xml','en-CA\HacksoftBridge.psm1-Help.xml') {
         if ((Get-FileHash "$module\$file").Hash -ne (Get-FileHash "$dir\package\$file").Hash) { throw "Package mismatch for $file" }
     }
     if ((Get-FileHash "$module\HacksoftBridge.Core.dll").Hash -ne (Get-FileHash "$root\Windows\HacksoftBridge.Core.dll").Hash) {

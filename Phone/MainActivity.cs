@@ -72,12 +72,15 @@ public sealed class MainActivity : Activity
         scroll.AddView(content);
         SetContentView(scroll);
         Text(content,"H A C K S O F T",12,Accent,true);
-        Text(content,"Android Bridge",30,Ink,true);
+        var version=PackageManager!.GetPackageInfo(PackageName!,Android.Content.PM.PackageManager.PackageInfoFlags.Of(0L))!.VersionName;
+        const string title="Android Bridge";
+        var heading=new Android.Text.SpannableString(title+"  "+version);
+        heading.SetSpan(new Android.Text.Style.RelativeSizeSpan(0.57f),title.Length,heading.Length(),Android.Text.SpanTypes.ExclusiveExclusive);
+        Text(content,"",28,Ink,true).TextFormatted=heading;
         var status=Box(content,C("#DAF5ED","#123B39"));
         state=Text(status,"",21,Accent,true);
         hint=Text(status,"",14,Ink);
         power=ActionButton(status,"Turn on bridge",Toggle,true);
-        ActionButton(status,"User manual",ShowManual);
         verify=Box(content,C("#FFF1D0","#463927"));
         Text(verify,"Verify this computer",19,Ink,true);
         Text(verify,"Only approve if the code matches the one on your PC.",14,Ink);
@@ -91,23 +94,47 @@ public sealed class MainActivity : Activity
         computers=new LinearLayout(this){Orientation=Orientation.Vertical};
         computer.AddView(computers,new LinearLayout.LayoutParams(-1,-2));
         pair=ActionButton(computer,"Pair a computer",Pair);
+        var files=Box(content,C("#FFFFFF","#172838"));
+        Text(files,"File transfer",18,Ink,true);
+        ActionButton(files,"Send files to PC",()=>StartActivity(new Intent(this,typeof(SendActivity))));
         var quick=Box(content,C("#FFFFFF","#172838"));
         Text(quick,"Quick Settings",18,Ink,true);
         Text(quick,"Tap the tile to switch the bridge on or off. Hold it to open these settings.",14,Muted);
         ActionButton(quick,"Add bridge tile",AddTile);
         ActionButton(quick,"Open Mobile Hotspot",()=>StartActivity(BridgeService.SettingsIntent()));
+        var help=Box(content,C("#FFFFFF","#172838"));
+        Text(help,"Help",18,Ink,true);
+        ActionButton(help,"User manual",ShowManual);
+        ActionButton(help,"Hotspot setup",ShowHotspotSetup);
+    }
+    void ShowHotspotSetup(){
+        var scroll=new ScrollView(this);
+        var body=new LinearLayout(this){Orientation=Orientation.Vertical};
+        body.SetPadding(D(22),D(12),D(22),D(16));
+        body.SetBackgroundColor(C("#FFFFFF","#172838"));
+        scroll.AddView(body);
         if(string.Equals(Build.Manufacturer,"samsung",StringComparison.OrdinalIgnoreCase)){
-            var automation=Box(content,C("#FFFFFF","#172838"));
-            Text(automation,"Automatic hotspot",18,Ink,true);
-            Text(automation,"Set up one Samsung routine. Use both filters so only an approved request starts sharing.",14,Muted);
-            Text(automation,"1. In Routines, tap +. Under If, select Notification received.",15,Ink);
-            Text(automation,"2. Select only Hacksoft Android Bridge. Under Keywords, enter this phrase.",15,Ink);
-            Text(automation,BridgeService.RoutineTrigger,16,Accent,true).SetTextIsSelectable(true);
-            Text(automation,"3. Under Then, select Mobile Hotspot → On. Save the routine.",15,Ink);
-            Text(automation,"Leave bridge notifications on. If your phone lacks either filter, skip this setup.",14,Muted);
-            ActionButton(automation,"Open Modes and Routines",()=>StartActivity(
+            Text(body,"Automatic setup from Windows",18,Ink,true);
+            Text(body,"Connect this phone to ADB by USB or Wi-Fi. Keep it unlocked in portrait mode.",15,Ink);
+            Text(body,"On your PC, select Set up automatic hotspot. Leave the phone untouched while the PC checks Samsung Modes and Routines. Approve any permission prompts you accept.",15,Ink);
+            Text(body,"The PC creates the routine if it is missing. If it finds a possible match, check that routine before adding one.",15,Muted);
+            Text(body,"Manual setup",18,Ink,true);
+            Text(body,"Use these steps only if automatic setup cannot finish.",15,Muted);
+            Text(body,"1. In Routines, tap +. Under If, select Notification received.",15,Ink);
+            Text(body,"2. Select only Hacksoft Android Bridge. Under Keywords, enter this phrase.",15,Ink);
+            Text(body,BridgeService.RoutineTrigger,16,Accent,true).SetTextIsSelectable(true);
+            Text(body,"3. Under Then, select Mobile Hotspot → On. Save as Hacksoft Bridge Hotspot.",15,Ink);
+            Text(body,"Leave bridge notifications on. If your phone lacks either filter, skip manual setup.",14,Muted);
+            ActionButton(body,"Open Modes and Routines",()=>StartActivity(
                 new Intent("com.samsung.android.app.routines.action.SETTINGS").SetPackage("com.samsung.android.app.routines")));
-        } else Text(quick,"If the hotspot does not start, open Mobile Hotspot to check your settings.",14,Muted);
+        }else{
+            Text(body,"Set up the phone hotspot",18,Ink,true);
+            Text(body,"Set a hotspot name and password. Turn on sharing once and connect your PC in Windows Wi-Fi settings. Choose the saved network in Bridge Settings.",15,Ink);
+            Text(body,"Select Turn on mobile hotspot on the PC. If Android asks you to finish on the phone, tap the notification or open Mobile Hotspot.",15,Ink);
+            ActionButton(body,"Open Mobile Hotspot",()=>StartActivity(BridgeService.SettingsIntent()));
+        }
+        new AlertDialog.Builder(this)!.SetTitle("Hotspot setup")!.SetView(scroll)!
+            .SetPositiveButton("Close",(_,_)=>{})!.Show();
     }
     protected override void OnStart() {base.OnStart(); BridgeService.Changed+=Update;}
     protected override void OnStop() {BridgeService.Changed-=Update;base.OnStop();}

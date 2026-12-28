@@ -2,18 +2,18 @@
 
 Hacksoft Android Bridge lets a Windows PC ask a paired Android phone to turn on its mobile hotspot over Bluetooth. The PC can then join the saved Wi-Fi network and reconnect ADB. The Bluetooth request works even when the PC has no Internet connection.
 
-[Download version 1.4.0](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.4.0) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+[Download version 1.5.0](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.5.0) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
 
 ## Install a prebuilt package
 
 | Download | Use |
 | --- | --- |
-| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/Hacksoft-Android-Bridge-Setup-1.4.0-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
-| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-Portable-1.4.0-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
-| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-PowerShell-1.4.0-x64.zip) | Use [nine PowerShell commands](PowerShell/HacksoftBridge/README.md) with the same native DLL. |
-| [Android APK 1.0.4](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-1.0.4.apk) | Install the companion directly on your phone. |
+| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.5.0/Hacksoft-Android-Bridge-Setup-1.5.0-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
+| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.5.0/HacksoftBridge-Portable-1.5.0-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
+| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.5.0/HacksoftBridge-PowerShell-1.5.0-x64.zip) | Use [nine PowerShell commands](PowerShell/HacksoftBridge/README.md) with the same native DLL. |
+| [Android APK 1.1.0](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.5.0/HacksoftBridge-1.1.0.apk) | Install the companion directly on your phone. |
 
-Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/SHA256.txt).
+Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.5.0/SHA256.txt).
 
 1. Run the installer. Choose **All users on this PC** or **Only my Windows account**. Keep the suggested folder or use **Browse** to select another one. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
 2. Pair the devices in Bluetooth settings. Open Bridge on both devices. Allow **Nearby devices** and notifications on the phone.
@@ -25,7 +25,11 @@ For automatic connection after a restart, select **Settings → Start with Windo
 
 On Android, tap **Add bridge tile** for quick access. Tap the tile to turn the listener on or off. Hold it to open the app. Turning the listener off leaves the hotspot unchanged.
 
-Select **User manual** in Windows to search the Windows, Android and PowerShell guides offline. On the phone, tap **User manual** to read the [Android guide](docs/ANDROID.md). The default shared installation folder is `%ProgramFiles%\Hacksoft\Android Bridge`. The executable, APK package ID and PowerShell module name are unchanged.
+Select **User manual** in Windows to search the Windows, Android and PowerShell guides offline. On the phone, go to **Help** at the bottom of the app. Choose **Hotspot setup** for setup instructions or tap **User manual** to read the [Android guide](docs/ANDROID.md). The default shared installation folder is `%ProgramFiles%\Hacksoft\Android Bridge`. The executable, APK package ID and PowerShell module name are unchanged.
+
+## Send files from Android
+
+Tap **Send files to PC** or choose **Share → Send to PC · Hacksoft** for files, photos, text or a link. Confirm the trusted PC. On Windows, select the notification or **Receive files** in the tray menu and choose a folder. This uses encrypted Bluetooth without ADB. See [file transfers](docs/MANUAL.md#send-files-from-android).
 
 ## Connection status
 
@@ -102,7 +106,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.0.4 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.4.0 x64.exe`. The installer requires a signed 1.0.4 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.1.0 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.5.0 x64.exe`. The installer requires a signed 1.1.0 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ### Build the optional PowerShell module
 
@@ -115,6 +119,13 @@ Build the Windows app first. Use Windows x64 PowerShell 7.2 or later with Micros
 
 The build writes a ZIP and a local `.nupkg` to `Binaries`. It copies the desktop DLL into the module, checks that the two files match and keeps your account settings out of the packages. It does not publish the module. See [module setup and examples](PowerShell/HacksoftBridge/README.md).
 
+The package includes English help for all nine commands. To build update files for a local test, run `.\PowerShell\Build-Module.ps1 -HelpFeedPath .\Binaries\Help`. The public [help feed](https://hacksoft2.github.io/powershell-module-help/) supports en-GB, en-US and en-CA. If you have an older version installed too, specify the version you want to update.
+
+```powershell
+Update-Help -FullyQualifiedModule @{ModuleName='HacksoftBridge'; RequiredVersion='1.5.0'} -UICulture en-GB -Force
+Get-Help HacksoftBridge\Connect-ADB -Full
+```
+
 ## Run the tests
 
 For both checks, use a Windows PC with Bluetooth enabled and at least one paired device. The second test also requires .NET 11 and the C++ build tools.
@@ -125,7 +136,7 @@ echo %ERRORLEVEL%
 Windows\build.cmd test
 ```
 
-Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. The native tests cover startup preferences, hotspot address selection, simulated routine and package operations, device selection, crop detection and scrcpy options. Set `HB_TEST_TOOLS_DOWNLOAD=1` before the second command to also test the verified Platform-Tools download in a temporary directory. Set `HB_TEST_SCRCPY_DOWNLOAD=1` to test the scrcpy download, verification, extraction and version check. These optional tests need Internet access. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
+Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, connection status, file requests and the hotspot command. It also checks rejection of altered requests. The native tests cover startup preferences, hotspot address selection, simulated routine and package operations, device selection, crop detection and scrcpy options. Set `HB_TEST_TOOLS_DOWNLOAD=1` before the second command to also test the verified Platform-Tools download in a temporary directory. Set `HB_TEST_SCRCPY_DOWNLOAD=1` to test the scrcpy download, verification, extraction and version check. These optional tests need Internet access. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
 
 ## Source and license
 

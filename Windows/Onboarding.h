@@ -31,7 +31,7 @@ void checkTarget(const UsbDevice& chosen,const Operation& query){
     require(query(prefix+L"shell am get-current-user")==L"0",L"Switch the phone to its primary Android user and try again.");
     auto api=query(prefix+L"shell getprop ro.build.version.sdk");
     require(!api.empty()&&api.find_first_not_of(L"0123456789")==wstring::npos&&_wtoi(api.c_str())>=36,
-            L"This phone needs Android 16 or later for Hacksoft Android Bridge 1.0.4. You can still use the Windows ADB tools.");
+            L"This phone needs Android 16 or later for Hacksoft Android Bridge 1.1.0. You can still use the Windows ADB tools.");
     auto abi=L","+query(prefix+L"shell getprop ro.product.cpu.abilist")+L",";
     require(abi.find(L",arm64-v8a,")!=wstring::npos,L"This Android build requires ARM64 support. You can still use the Windows ADB tools.");
 }

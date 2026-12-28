@@ -371,9 +371,33 @@ wstring newFile(bool image,bool kernel=false){
         t.wHour,t.wMinute,t.wSecond,t.wMilliseconds,image?L"png":L"log");
     return (fs::path(dir(image))/name).wstring();
 }
+wstring inbox(){
+    auto value=preferences::read(L"ReceiveFolder");
+    return value.empty()?defaultDir(false):value;
+}
+bool pickFolder(HWND h,wstring& path,const wchar_t* title=nullptr){
+        struct Apartment{
+            HRESULT result=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+            ~Apartment(){if(SUCCEEDED(result))CoUninitialize();}
+        } apartment;
+        ComPtr<IFileOpenDialog> picker;
+        const auto error=L"Cannot open the Windows folder picker.";
+        require(SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))),error);
+        FILEOPENDIALOGOPTIONS flags{};
+        require(SUCCEEDED(picker->GetOptions(&flags))&&SUCCEEDED(picker->SetOptions(flags|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_NOCHANGEDIR)),error);
+        ComPtr<IShellItem> item;
+        if(SUCCEEDED(SHCreateItemFromParsingName(path.c_str(),nullptr,IID_PPV_ARGS(&item))))picker->SetFolder(item.Get());
+        item.Reset();
+        if(title){picker->SetTitle(title);picker->SetOkButtonLabel(L"Receive here");}
+        if(picker->Show(h)!=S_OK)return false;
+        PWSTR raw=nullptr;
+        require(SUCCEEDED(picker->GetResult(&item))&&SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&raw)),error);
+        wstring next(raw);CoTaskMemFree(raw);ensure(next);path=next;return true;
+    }
+
 struct Settings:Panel {
     installer::ScreenChoice screen;
-    wstring shot,log,ssid,detected;
+    wstring shot,log,receive,ssid,detected;
     vector<wstring> wifiProfiles;
     void profiles(const wstring& preference){
         SendDlgItemMessage(h,FL_WIFI,CB_RESETCONTENT,0,0);
@@ -393,30 +417,15 @@ struct Settings:Panel {
         }
         pick(FL_WIFI,choice);
     }
-    void display(){text(FL_SHOT,shot);text(FL_LOG,log);}
+    void display(){text(FL_SHOT,shot);text(FL_LOG,log);text(FL_INBOX,receive);}
     void init()override{
-        screen.load(h);shot=dir(true);log=dir(false);display();
+        screen.load(h);shot=dir(true);log=dir(false);receive=inbox();display();
+        add(FL_THEME,L"Follow system");add(FL_THEME,L"Dark");add(FL_THEME,L"Light");
+        pick(FL_THEME,themePreference());
         ssid=connectivity::cachedName();profiles(connectivity::preferred());
         startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
     }
-    void choose(wstring& path){
-        struct Apartment{
-            HRESULT result=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
-            ~Apartment(){if(SUCCEEDED(result))CoUninitialize();}
-        } apartment;
-        ComPtr<IFileOpenDialog> picker;
-        const auto error=L"Cannot open the Windows folder picker.";
-        require(SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&picker))),error);
-        FILEOPENDIALOGOPTIONS flags{};
-        require(SUCCEEDED(picker->GetOptions(&flags))&&SUCCEEDED(picker->SetOptions(flags|FOS_PICKFOLDERS|FOS_FORCEFILESYSTEM|FOS_NOCHANGEDIR)),error);
-        ComPtr<IShellItem> item;
-        if(SUCCEEDED(SHCreateItemFromParsingName(path.c_str(),nullptr,IID_PPV_ARGS(&item))))picker->SetFolder(item.Get());
-        item.Reset();
-        if(picker->Show(h)!=S_OK)return;
-        PWSTR raw=nullptr;
-        require(SUCCEEDED(picker->GetResult(&item))&&SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH,&raw)),error);
-        wstring next(raw);CoTaskMemFree(raw);ensure(next);path=next;display();
-    }
+    void choose(wstring& path){if(pickFolder(h,path))display();}
     void command(int id,int event)override{
         if(screen.handle(h,id,event))return;
         if((id==FL_WIFI&&event==CBN_SELCHANGE)||id==FL_STARTUP||id==START_HOTSPOT){
@@ -429,33 +438,37 @@ struct Settings:Panel {
         }
         if(id==FL_DETECT){
             detected.clear();text(FL_STATUS,L"Reading only the configured Wi-Fi name from the authorized Android phone…");
-            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
+            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_PICK_INBOX,FL_THEME,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
             begin([this]{detected=connectivity::singlePhoneName(cancel);});return;
         }
         if(id==FL_PICK_SHOT)choose(shot);
         if(id==FL_PICK_LOG)choose(log);
-        if(id==FL_DEFAULT){screen.selected.clear();screen.refresh(h);shot=defaultDir(true);log=defaultDir(false);display();ssid.clear();profiles(L"");
+        if(id==FL_PICK_INBOX)choose(receive);
+        if(id==FL_DEFAULT){screen.selected.clear();screen.refresh(h);shot=defaultDir(true);log=defaultDir(false);receive=defaultDir(false);pick(FL_THEME,0);display();ssid.clear();profiles(L"");
             CheckDlgButton(h,START_HOTSPOT,BST_UNCHECKED);startup::update(h,FL_STARTUP,true);
         }
         if(id==FL_SAVE){
-            ensure(shot);ensure(log);screen.save();
+            ensure(shot);ensure(log);ensure(receive);screen.save();
             auto profileIndex=index(FL_WIFI);
             if(profileIndex>=0){
                 mirror::write(L"Phone SSID",ssid);
                 mirror::write(L"Hotspot choice",profileIndex==0?L"":profileIndex==1?L"off":L"profile:"+wifiProfiles.at(profileIndex-2));
                 connectivity::nextProbe=0;
             }
+            require(preferences::write(L"ReceiveFolder",receive==defaultDir(false)?L"":receive),L"Could not save the receiving folder.");
             startup::commit(h,FL_STARTUP,profileIndex!=1);
             for(bool image:{true,false}){
                 auto value=image?shot:log;
                 if(value==defaultDir(image))value.clear();
                 require(preferences::write(key(image),value),L"Windows could not save the folder preference.");
             }
+            save(L"Theme",DWORD(index(FL_THEME)));
             EndDialog(h,1);
+            theme();
         }
     }
     void finish(const wstring& error)override{
-        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
+        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_PICK_INBOX,FL_THEME,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
         screen.refresh(h);
         startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);
         if(!error.empty()){text(FL_STATUS,error);return;}

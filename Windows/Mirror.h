@@ -122,7 +122,7 @@ struct Wifi{
         if(request){
             DWORD_PTR result=0;
             // The tray process owns the paired Bluetooth session, also for module callers.
-            auto host=window?window:FindWindowW(L"#32770",L"Hacksoft Android Bridge");
+            auto host=window?window:bridgeWindow();
             require(host&&SendMessageTimeoutW(host,WM_APP+18,0,0,SMTO_ABORTIFHUNG,1500,&result)&&result,
                 L"Open Hacksoft Android Bridge and connect Bluetooth before requesting the hotspot.");
         }

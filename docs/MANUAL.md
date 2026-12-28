@@ -1,6 +1,6 @@
 # Hacksoft Android Bridge user manual
 
-**Windows 1.4.0 and Android 1.0.4** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.4.0)
+**Windows 1.5.0 and Android 1.1.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.5.0)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -12,18 +12,18 @@ You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Bot
 
 ### Read the manual offline
 
-In the main window or tray menu, select **User manual**. Search for a term such as AutoTrim and choose a topic. Setup also installs MANUAL.md, ANDROID.md and POWERSHELL.md in the app folder. On Android, tap **User manual** below the bridge power button. Choose a topic, then tap **All topics** or **Close**.
+In the main window or tray menu, select **User manual**. Search for a term such as AutoTrim and choose a topic. Setup also installs MANUAL.md, ANDROID.md and POWERSHELL.md in the app folder. On Android, scroll to **Help** at the bottom of the app. Tap **Hotspot setup** for setup instructions or **User manual** for the full guide. Choose a topic, then tap **All topics** or **Close**.
 
 ### Verify the downloads
 
 Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
-certutil -hashfile Hacksoft-Android-Bridge-Setup-1.4.0-x64.exe SHA256
-certutil -hashfile HacksoftBridge-Portable-1.4.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge-PowerShell-1.4.0-x64.zip SHA256
-certutil -hashfile HacksoftBridge.1.4.0.nupkg SHA256
-certutil -hashfile HacksoftBridge-1.0.4.apk SHA256
+certutil -hashfile Hacksoft-Android-Bridge-Setup-1.5.0-x64.exe SHA256
+certutil -hashfile HacksoftBridge-Portable-1.5.0-x64.zip SHA256
+certutil -hashfile HacksoftBridge-PowerShell-1.5.0-x64.zip SHA256
+certutil -hashfile HacksoftBridge.1.5.0.nupkg SHA256
+certutil -hashfile HacksoftBridge-1.1.0.apk SHA256
 type SHA256.txt
 ```
 
@@ -31,10 +31,10 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.4.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.5.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
 2. Keep **Open Hacksoft Android Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
-4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.0.4 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
+4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.1.0 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
 5. On the phone, tap **Allow nearby devices and alerts**. Approve the permissions and complete the separate pairing steps below. Tap **Add bridge tile** in Quick Settings if needed.
 
 ### Windows installation choices
@@ -84,7 +84,7 @@ The main window shows **Connected** and the phone shows **Computer connected** a
 
 ## Automatic hotspot on Samsung Galaxy
 
-In the Windows source build, install the Android bridge first. Unlock the phone, authorize ADB and choose **Set up automatic hotspot** on Windows. Select the correct device and leave the screen untouched while the app reads Samsung Modes and Routines. It checks the name, trigger and action. If a possible match needs review, it stops before creating another routine. On a supported Samsung interface it can create the missing routine. After a reset you must reinstall the app, authorize the PC and pair again. If setup cannot recognize the Samsung menus, use the manual steps below.
+Install the Android app first. On the phone, **Help → Hotspot setup** shows the instructions. The Windows app can create the routine. Unlock the phone, authorize ADB and choose **Set up automatic hotspot** on Windows. Select the correct device and leave the screen untouched while the app reads Samsung Modes and Routines. It checks the name, trigger and action. If a possible match needs review, it stops before creating another routine. On a supported Samsung interface it can create the missing routine. After a reset you must reinstall the app, authorize the PC and pair again. If setup cannot recognize the Samsung menus, use the manual steps below.
 
 Samsung Modes and Routines can respond to a notification from Hacksoft Android Bridge. Set up this rule once if your phone offers both the notification filter and the Mobile Hotspot action. The routine acts on a **signed hotspot request**, so you can leave the phone locked during normal use if your device permits it.
 
@@ -93,7 +93,7 @@ Samsung Modes and Routines can respond to a notification from Hacksoft Android B
 3. Open **Apps**. Select **Hacksoft Android Bridge** as the only app. Tap **Done**.
 4. Select **Notification with specific keyword**. Enter `Hotspot request approved` as one phrase, tap **+**, then tap **Done**. Confirm that both the app name and phrase appear under **If**. Do not use **Any notification**. The bridge also sends status messages.
 5. Under **Then**, select **Connections → Mobile Hotspot → On**. Save as **Hacksoft Bridge Hotspot**. Use **On** so repeated requests leave an active hotspot running.
-6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.4. Keep the phone tile on and wait for **Connected** in the main window.
+6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.1.0. Keep the phone tile on and wait for **Connected** in the main window.
 
 When you can briefly interrupt Wi-Fi, turn off the hotspot, lock the phone and select **Turn on mobile hotspot** on the PC. Check the Wi-Fi network on the PC. If necessary, check **Routines → History** on the phone. The original 1.0.0 preview does not wait for Samsung to finish. Version 1.0.1 and later check for a Wi-Fi tethering interface for up to about 11 seconds. A timeout means the app could not verify the result.
 
@@ -183,6 +183,15 @@ The source list also offers **Kernel (dmesg)**. This requires permission to read
 
 **Privacy and disk use** — Phone logs can include private content, identifiers and app data. This is a raw log, separate from the redacted connection report. Review it before sharing. Files grow until you stop saving, the device disconnects, the disk fills or Bridge exits. File capture starts off each time you open Bridge.
 
+### Send files from Android
+
+1. Turn on the bridge on both devices. Wait for Bluetooth to connect. On Android, select **Send files to PC** and choose up to 32 files. In other apps, select **Share → Send to PC · Hacksoft**. Text and links arrive as a text file.
+2. If several trusted PCs are connected, select the recipient. Review the names and tap **Send**.
+3. In Windows, click the incoming notification or right-click the Bridge tray icon and select **Receive files**. Review the names. Choose **OK**, then choose a local folder and select **Receive here** within two minutes. **Cancel** declines the request.
+4. Wait for the phone to confirm delivery. Windows adds a number if a filename already exists. If interrupted, check for files already saved before retrying. Open files only from sources you trust.
+
+The transfer uses the encrypted Bluetooth connection and a signed request. No ADB connection is required. The hotspot command waits until this transfer ends. For large files, use USB and **Device and files**.
+
 ### Device and files
 
 Select the authorized device to check its Android release, battery and storage. Double-click a folder to browse shared storage. **Copy to PC** downloads a selected file. **Copy to phone** asks you to confirm the file and destination. Transfers preserve existing files. Access depends on Android storage permissions. **Save screenshot** saves a timestamped PNG from the current display with one click. **Open folder** opens the screenshot directory. Protected content can appear blank.
@@ -241,6 +250,10 @@ Turning off either bridge stops communication. Bluetooth and the mobile hotspot 
 
 ## Windows settings
 
+Under **Settings**, choose **Follow system** (default), **Dark** or **Light** in **App theme**, then select **Save**. Android follows the system theme automatically. The app version appears in the Windows title bar and beside Android Bridge on the phone.
+
+**Receive files in** sets the starting folder for incoming files. The default is Downloads. Select **Browse** to change it. You still approve each batch and can change the destination before receiving.
+
 The native app and PowerShell module use the same registry settings for the current Windows account under `HKEY_CURRENT_USER\Software\Hacksoft\Android Bridge`.
 
 | Subkey | Values |
@@ -249,9 +262,9 @@ The native app and PowerShell module use the same registry settings for the curr
 | `WiFi` | Saved profile, phone SSID, hotspot choice and Bluetooth request preference |
 | `ADB` | Connection mode, last address, Platform-Tools selection, diagnostics privacy, screenshot and log folders |
 
-The root keeps the phone identifier, bridge power state and setup completion. Windows stores the signing key in its key storage provider. Startup options use the Windows Run entry. The app leaves Wi-Fi passwords with Windows.
+The root keeps the theme, phone identifier, bridge power state and setup completion. Windows stores the signing key in its key storage provider. Startup options use the Windows Run entry. The app leaves Wi-Fi passwords with Windows.
 
-On first use, version 1.4.0 renames the previous `HKCU\Software\Hacksoft\Bridge` key, including pairing and preferences, if the new key does not exist. If both exist, the new key takes priority. The migration introduced in version 1.3.2 copies known settings from the earlier `Mirror` key and root. It removes an old value only after it verifies the copy. It leaves unknown entries and conflicting values in place. Close older Bridge and PowerShell sessions before upgrading both so they do not write to the old location.
+On first use, the app renames the previous `HKCU\Software\Hacksoft\Bridge` key, including pairing and preferences, if the new key does not exist. If both exist, the new key takes priority. The migration introduced in version 1.3.2 copies known settings from the earlier `Mirror` key and root. It removes an old value only after it verifies the copy. It leaves unknown entries and conflicting values in place. Close older Bridge and PowerShell sessions before upgrading both so they do not write to the old location.
 
 ## PowerShell
 

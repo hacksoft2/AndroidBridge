@@ -5,7 +5,7 @@ Unicode true
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
 !define PRODUCT "Hacksoft Android Bridge"
-!define VERSION "1.4.0"
+!define VERSION "1.5.0"
 !define EXE "HacksoftBridge.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HacksoftBridge"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -16,7 +16,7 @@ InstallDir ""
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAware true
-VIProductVersion 1.4.0.0
+VIProductVersion 1.5.0.0
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "Hacksoft"
 VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
@@ -91,7 +91,9 @@ Function ${PREFIX}RequestExit
   ${If} $0 == 0
     Return
   ${EndIf}
-  FindWindow $1 "#32770" "Hacksoft Android Bridge"
+  FindWindow $1 "#32770" "${PRODUCT} ${VERSION}"
+  StrCmp $1 0 0 +2
+    FindWindow $1 "#32770" "Hacksoft Android Bridge"
   StrCmp $1 0 0 +2
     FindWindow $1 "#32770" "Hacksoft Bridge"
   StrCmp $1 0 cannotFind

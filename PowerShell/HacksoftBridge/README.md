@@ -42,6 +42,8 @@ The module has its own commands. It does not replace your script files or use Ph
 
 ## Offline help
 
+English help is included. Run `Update-Help -Module HacksoftBridge -UICulture en-GB -Force` to refresh it from the [public help feed](https://hacksoft2.github.io/powershell-module-help/). The feed also supports en-US and en-CA. Use `Get-Help HacksoftBridge\Connect-ADB -Full` if a script with the same name is on PATH.
+
 Run `Get-Help HacksoftBridge\Connect-ADB -Full` for connection modes, examples and mirror options. Use `Get-Help Start-ADBMirror -Parameter AutoTrim` for a single mirror option. The six commands that change a connection or mirror accept `-WhatIf` to preview the action and `-Confirm` to ask before it runs.
 
 ## Command reference
