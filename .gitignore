@@ -19,7 +19,6 @@
 *.pdb
 *.obj
 *.res
-/Windows/bridge.ico
 
 # Signing material and machine settings
 *.keystore

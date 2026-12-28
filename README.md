@@ -10,7 +10,13 @@ The Windows app runs from a single executable. The Android app has a Quick Setti
 >
 > On a compatible Samsung Galaxy, [set up one automatic routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) so the phone can turn on its hotspot without a tap for each request. The Android 1.0.1 source build checks Wi-Fi tethering before reporting success. The original 1.0.0 preview can still ask for a tap even if Samsung ran the routine.
 >
-> On phones without a matching routine or direct tethering permission, you may need to turn the hotspot on manually. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The bridge does not join Wi-Fi, start ADB or mirror the screen.
+> On phones without a matching routine or direct tethering permission, you may need to turn the hotspot on manually. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The original preview download only sends the Bluetooth request.
+
+## Windows tools in the source build
+
+Build the Windows app below for **Set up automatic hotspot**, **ADB & screen mirror** and **Package manager**. These tools run in the native Windows app. Install Android SDK Platform-Tools for ADB and scrcpy for optional mirroring. The Bluetooth request works without either tool.
+
+Use **Movie viewing** to trim black bars and fit the picture to the desktop. See the [Windows tools guide](docs/MANUAL.md#windows-tools) for connection modes, recording, screen controls and app management.
 
 ## Get started
 
@@ -30,22 +36,22 @@ For quick access, tap **Add bridge tile** in the Android app. After pairing, tap
 
 ## Build from source
 
-Use PowerShell 7 on Windows x64. Run the commands from the repository root. Each app builds independently.
+Use Command Prompt on Windows x64. Run the commands from the repository root. Each app builds independently.
 
-```powershell
+```bat
 git clone https://github.com/hacksoft2/HacksoftBridge.git
-Set-Location HacksoftBridge
+cd HacksoftBridge
 ```
 
 ### Windows app
 
-Install Visual Studio or Build Tools with the **Desktop development with C++** workload, MSVC x64 tools and a Windows SDK. The build uses C++17, the static C++ runtime and Windows APIs. It finds the tools through `vswhere.exe` and the Windows Kits registry entry.
+Install Visual Studio or Build Tools with the **Desktop development with C++** workload, MSVC x64 tools and a Windows SDK. The build uses C++17, the static C++ runtime and Windows APIs. Install JDK 21, Android SDK Platform 37 and Build Tools 37.0.0 to compile the embedded Android package label reader. Set `JAVA_HOME` and `ANDROID_HOME` to the JDK and SDK directories if they are outside their default locations.
 
-```powershell
-.\Windows\build.ps1
+```bat
+Windows\build.cmd
 ```
 
-The output is `Windows\HacksoftBridge.exe`. Close an existing copy in that folder with **Exit** before rebuilding. The build script generates its own icon and resources. Only the EXE is needed to run the app.
+The output is `Windows\HacksoftBridge.exe`. Close an existing copy in that folder with **Exit** before rebuilding. The EXE contains the icon, dialogs and package label reader. It launches the SDK and mirroring tools directly when you use those features.
 
 ### Android app
 
@@ -60,19 +66,19 @@ The phone project uses C# and .NET Native AOT. The Windows build environment use
 
 Install the .NET 11 SDK and Android workload. Use the Android SDK Manager to install the platform, build tools and NDK. If Visual Studio already manages the workload, use Visual Studio Installer to make changes.
 
-```powershell
+```bat
 dotnet workload list
-# For a standalone .NET SDK without the Android workload
+rem For a standalone .NET SDK without the Android workload
 dotnet workload install android
 ```
 
-Set `$ndk` to your NDK directory. The example uses the default Android Studio SDK location on Windows.
+Set `NDK` to your NDK directory. The example uses the default Android Studio SDK location on Windows.
 
-```powershell
-$ndk = "$env:LOCALAPPDATA\Android\Sdk\ndk\28.2.13676358"
-$env:Path = "$env:SystemRoot\System32;$ndk\toolchains\llvm\prebuilt\windows-x86_64\bin;$env:Path"
+```bat
+set "NDK=%LOCALAPPDATA%\Android\Sdk\ndk\28.2.13676358"
+set "PATH=%SystemRoot%\System32;%NDK%\toolchains\llvm\prebuilt\windows-x86_64\bin;%PATH%"
 dotnet publish .\Phone\Hacksoft.Bridge.csproj -c Release --artifacts-path .\artifacts -p:StripSymbols=false -p:UseSharedCompilation=false
-Get-ChildItem .\artifacts\publish -Recurse -Filter '*-Signed.apk'
+dir /s /b artifacts\publish\*-Signed.apk
 ```
 
 The expected package is `artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk`. If automatic discovery fails, pass `-p:AndroidSdkDirectory="..."`, `-p:AndroidNdkDirectory="..."` and `-p:JavaSdkDirectory="..."` to the same publish command with your local paths. See [Phone/Hacksoft.Bridge.csproj](Phone/Hacksoft.Bridge.csproj).
@@ -83,13 +89,13 @@ Your build uses your local signing identity. A package signed with a different k
 
 For both checks, use a Windows PC with Bluetooth enabled and at least one paired device. The second test also requires .NET 11 and the C++ build tools.
 
-```powershell
-$check = Start-Process .\Windows\HacksoftBridge.exe -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
-$check.ExitCode
-.\Windows\build.ps1 -Test
+```bat
+start "" /wait Windows\HacksoftBridge.exe --self-test
+echo %ERRORLEVEL%
+Windows\build.cmd test
 ```
 
-Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
+Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. The native tests cover simulated routine and package operations, device selection, crop detection and scrcpy options. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
 
 ## Source and license
 

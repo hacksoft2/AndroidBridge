@@ -1,10 +1,14 @@
 #include "../Windows/Bridge.cpp"
 #include <cstdio>
+#include "AndroidToolsTests.h"
 template<size_t N> void hex(const array<BYTE,N>& a){
     for (auto b:a) printf("%02X",b);
     puts("");
 }
 int main(){
+    try{ testTools::automationTests(); }
+    catch(const setup::Stop& stop){fwprintf(stderr,L"%ls\n",stop.why.c_str());return 7;}
+    catch(...){return 6;}
     Key key;key.Open(true,true);
     hex(key.Pub());
     printf("%ls\n",key.Code().c_str());

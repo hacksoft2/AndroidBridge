@@ -38,7 +38,7 @@ constexpr wchar_t store[]=L"Software\\Hacksoft\\Bridge";
 constexpr wchar_t keyName[]=L"Hacksoft.Bridge.Signing.1";
 constexpr UINT Tray=WM_APP+1, Changed=WM_APP+2, KeyReady=WM_APP+3, Result=WM_APP+4;
 enum State{Off, Waiting, Pairing, Online};
-constexpr const wchar_t* labels[]={L"Off",L"Waiting for phone",L"Verify pairing",L"Connected"};
+constexpr const wchar_t* bridgeStateLabels[]={L"Off",L"Waiting for phone",L"Verify pairing",L"Connected"};
 constexpr COLORREF colors[]={RGB(107,124,137), RGB(211,122,10), RGB(49,112,199), RGB(0,144,105)};
 static HWND window;
 static NOTIFYICONDATAW tray{};
@@ -240,7 +240,7 @@ HICON drawIcon(COLORREF color){
 void iconUpdate(bool add=false){
     tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     tray.uCallbackMessage=Tray;tray.hIcon=icons[state];
-    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s",labels[state]);
+    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s",bridgeStateLabels[state]);
     if(!Shell_NotifyIcon(add?NIM_ADD:NIM_MODIFY,&tray)&&!add)Shell_NotifyIcon(NIM_ADD,&tray);
     SendMessage(window,WM_SETICON,ICON_SMALL,(LPARAM)tray.hIcon);
 }
@@ -249,10 +249,11 @@ void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);}
 void button(int id,bool on){EnableWindow(GetDlgItem(window,id),on);}
 void apply(State next){
     state=next;
-    SetDlgItemText(window,STATE,labels[next]);
+    SetDlgItemText(window,STATE,bridgeStateLabels[next]);
     SetDlgItemText(window,POWER,next==Pairing?L"Cancel pairing":active?L"Turn off bridge":L"Turn on bridge");
     SetDlgItemText(window,TRUST,next==Pairing?L"Compare this code on your phone":L"Computer verification code");
     SetDlgItemText(window,CODE,computerCode.empty()?L"—":computerCode.c_str());
+    button(SETUP_AUTO,next!=Pairing);
     button(DEV,!phone&&!active);button(RESCAN,!phone&&!active);
     button(PAIR,!phone&&!active&&!devices.empty());button(FORGETPC,phone!=0);
     button(POWER,phone||active);button(HOTSPOT,next==Online);
@@ -293,7 +294,11 @@ void menu(){
     POINT pt;GetCursorPos(&pt);SetForegroundWindow(window);
     HMENU m=CreatePopupMenu();
     AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Bridge");
+    AppendMenu(m,MF_STRING,SCREEN_TOOLS,L"ADB && screen mirror");
+    AppendMenu(m,MF_STRING,PACKAGE_TOOLS,L"Package manager");
+    AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING|(state==Online&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Request mobile hotspot");
+    AppendMenu(m,MF_STRING|(state==Pairing?MF_GRAYED:0),SETUP_AUTO,L"Set up automatic hotspot");
     AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
@@ -314,6 +319,9 @@ HFONT face(int size){
     return CreateFontW(-MulDiv(size,GetDpiForWindow(window),72),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
 }
+#include "HotspotSetup.h"
+#include "AndroidTools.h"
+#include "Mirror.h"
 INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(restartMessage && msg==restartMessage){iconUpdate(true);return TRUE;}
     switch(msg){
@@ -375,7 +383,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         if(l=='O'||l=='M'||l=='R'){
             button(HOTSPOT,true);
             detail(l=='O'?L"Android accepted the hotspot request. Check the Wi-Fi connection on your PC.":
-                   l=='M'?L"Tap the notification on the phone and turn on Mobile Hotspot. Android did not confirm automatic activation.":
+                   l=='M'?L"Hotspot unconfirmed. Check Wi-Fi. For a compatible Galaxy phone, click Set up automatic hotspot.":
                    L"Please wait 10 seconds before requesting the hotspot again.");
             if(!IsWindowVisible(h))show();
         }else{
@@ -385,8 +393,20 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                    L"Could not pair. On the phone select this PC in Hacksoft Bridge, then click Pair here within 90 seconds.");
         }
         return TRUE;
+    case WM_APP+18:
+        if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))) {
+            sendHotspot=true;button(HOTSPOT,false);
+            SetWindowLongPtrW(h,DWLP_MSGRESULT,1);
+        }else SetWindowLongPtrW(h,DWLP_MSGRESULT,0);
+        return TRUE;
     case WM_COMMAND:{
+        if(!IsWindowEnabled(h))return TRUE;
         switch(LOWORD(w)){
+        case SCREEN_TOOLS:mirror::open(h);break;
+        case PACKAGE_TOOLS:androidTools::openManager(h);break;
+        case SETUP_AUTO:
+            if(state!=Pairing)setup::open(h);
+            break;
         case RESCAN:listPhones();apply(state);break;
         case HEAD:show();break;
         case PAIR:{
@@ -415,6 +435,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         return TRUE;
     }
     case Tray:
+        if(!IsWindowEnabled(h)){SetForegroundWindow(GetLastActivePopup(h));return TRUE;}
         if(l==WM_LBUTTONUP)show();
         if(l==WM_RBUTTONUP)menu();
         return TRUE;

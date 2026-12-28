@@ -1,6 +1,6 @@
 # Hacksoft Bridge user manual
 
-**Version 1.0.0 preview 1** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.0.0-preview.1)
+**Source build and original preview** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.0.0-preview.1)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -8,20 +8,16 @@ Use your PC to ask your phone to start its mobile hotspot. The request travels o
 
 ## Install
 
-You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Both must support Bluetooth Classic. Check that your phone can share its mobile data through a Wi-Fi hotspot. Mobile data charges can apply. You do not need Phone Link, ADB, a USB cable or a home Wi-Fi network.
+You need a Windows 11 x64 PC and an ARM64 phone running Android 16 or later. Both must support Bluetooth Classic. Check that your phone can share its mobile data through a Wi-Fi hotspot. Mobile data charges can apply. The Bluetooth request works without Phone Link, ADB, a USB cable or a home Wi-Fi network. The optional Windows tools below require an authorized ADB connection.
 
 ### Verify the downloads
 
-Download `HacksoftBridge.exe`, `HacksoftBridge.apk` and `SHA256.txt` from the same release. To check the files together, open PowerShell in the download folder and run the following commands.
+Download `HacksoftBridge.exe`, `HacksoftBridge.apk` and `SHA256.txt` from the same release. Open Command Prompt in the download folder. Compare the two results with the corresponding lines in `SHA256.txt` before installation.
 
-```powershell
-foreach ($file in 'HacksoftBridge.exe', 'HacksoftBridge.apk') {
-    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
-    if ((Get-Content -LiteralPath .\SHA256.txt) -notcontains "$hash  $file") {
-        throw "Checksum mismatch for $file"
-    }
-    Write-Host "Verified $file"
-}
+```bat
+certutil -hashfile HacksoftBridge.exe SHA256
+certutil -hashfile HacksoftBridge.apk SHA256
+type SHA256.txt
 ```
 
 If a checksum fails, stop and download the files again from the release page. These hashes check that the files match the release. The Windows preview has no publisher signature. The Android preview uses a debug certificate. Install the preview only if you trust its source.
@@ -55,6 +51,8 @@ The Windows tray icon turns green and the phone shows **Computer connected** aft
 
 ## Automatic hotspot on Samsung Galaxy
 
+In the Windows source build, install the Android bridge first. Unlock the phone, authorize ADB and choose **Set up automatic hotspot** on Windows. Select the correct device and leave the screen untouched while the app reads Samsung Modes and Routines. It checks the name, trigger and action. If a possible match needs review, it stops before creating another routine. On a supported Samsung interface it can create the missing routine. After a reset you must reinstall the app, authorize the PC and pair again. If setup cannot recognize the Samsung menus, use the manual steps below.
+
 Samsung Modes and Routines can respond to a notification from Hacksoft Bridge. Set up this rule once if your phone offers both the notification filter and the Mobile Hotspot action. The routine acts on a **signed hotspot request**, so you can leave the phone locked during normal use if your device permits it.
 
 1. Open **Settings → Modes and Routines → Routines**. Tap **+**.
@@ -82,7 +80,42 @@ To stop automatic activation, disable or delete **Hacksoft Bridge Hotspot** in S
 3. Select the phone’s Wi-Fi network if Windows has not joined it automatically. Enter the hotspot password in Windows if asked. The Wi-Fi network name can differ from the Bluetooth name.
 4. Check that Windows shows the expected Wi-Fi connection. When you finish sharing mobile data, turn off the hotspot in the phone’s settings.
 
-The bridge sends a request to start tethering. It cannot guarantee unattended activation. It leaves Wi-Fi selection, Internet access, ADB and screen mirroring to other tools.
+The bridge sends a request to start tethering. It cannot guarantee unattended activation. Use the Windows tools below to join a saved network and connect ADB from the source build.
+
+## Windows tools
+
+These features are in the current Windows source build. The original preview download has the Bluetooth controls only.
+
+### Connect a phone
+
+Install Android SDK Platform-Tools in `%LOCALAPPDATA%\Android\Sdk` or set `ANDROID_SDK_ROOT` or `ANDROID_HOME` to your SDK folder. Restart the app. Choose **ADB & screen mirror**. Refresh after you authorize a phone. Select a specific device when several are available. For automatic selection, leave the address blank.
+
+| Mode | Action |
+| --- | --- |
+| Auto | Prefer USB, then wireless ADB, then the selected hotspot. An explicit device or address takes priority. |
+| USB | Use a data cable and approve the debugging prompt on the phone. |
+| Wireless | Pair with the Android SDK first if necessary. Use a discovered address or enter the IP and connection port from Wireless debugging. The pairing port is separate. |
+| Hotspot | Select a previously saved Windows Wi-Fi profile. Select **Request hotspot via bridge** to ask the paired phone to start sharing over Bluetooth before Windows joins it. Connecting can change the PC’s network. |
+
+Hotspot mode uses the phone’s gateway address. It tries an available matching ADB port or port 5555 if no port is known. With a USB device selected, **Enable port 5555 via USB** requests legacy TCP debugging. Use this only on a trusted private network. **Stop port 5555** requests USB mode again and can end your connection. **Disconnect wireless** closes the selected PC connection. Android Wireless debugging has its own switch. Bluetooth cannot enable disabled debugging or grant approval.
+
+### Mirror and record
+
+Install scrcpy on your PATH or in `C:\Tools\ADB\SCRCPY`. Check **Launch scrcpy** to mirror after connecting. Leave **Audio on PC** clear to keep the phone’s audio route. Choose a rotation, frame rate, maximum video size and window size as needed. Leave limits empty to use scrcpy defaults. **Phone screen off** requires control, so clear **View only**. To record, choose a new MP4 or MKV filename. Use **Shortcuts** to see the commands for your installed version.
+
+### Movie viewing
+
+1. Start the video and hide the playback controls. Choose **Auto-trim black bars** to compare consecutive phone screen captures. If the borders change or the screen is black, the mirror keeps the full frame. For manual trim, clear the option and enter top and bottom pixels in the phone’s natural orientation.
+2. Choose **Fit desktop height** to center a borderless picture at the largest size that fits the desktop while preserving proportions. Full screen overrides window size.
+3. After the video changes, select **Recheck crop**. It restarts this app’s mirror on the same ADB connection. It is unavailable during recording. The check runs on demand. Protected or very dark video may prevent detection.
+
+Use **Save log** to write a diagnostic file. **Remove private data** starts checked. Leave it checked to omit the current status text, Wi-Fi profile and device labels.
+
+### Package manager
+
+Select an authorized phone with the primary Android user active. Filter user apps, system apps or both by name or package ID. The app temporarily copies a label reader to Android’s local temporary directory, runs it and requests removal. It shows the package ID alone when a label is unavailable.
+
+Hold Ctrl to select individual apps or Shift for a range. Choose **Uninstall** and review all selected apps before confirming. Removal applies to Android user 0 and can delete app data. System apps and Hacksoft Bridge are protected. Review the result for each package. Use **Install APK** to install or update one trusted APK.
 
 ## Controls
 
