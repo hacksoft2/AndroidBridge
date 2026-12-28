@@ -61,6 +61,19 @@ wstring sdkAdb(){
         auto file=dir+L"\\platform-tools\\adb.exe";
         if(GetFileAttributesW(file.c_str())!=INVALID_FILE_ATTRIBUTES)return file;
     }
+    // Only search absolute local PATH entries. Do not search the working folder.
+    wchar_t paths[32768]{};
+    DWORD n=GetEnvironmentVariableW(L"PATH",paths,32768);
+    if(n&&n<32768){
+        std::wistringstream entries(paths);wstring dir;
+        while(std::getline(entries,dir,L';')){
+            if(dir.size()>1&&dir.front()=='"'&&dir.back()=='"')dir=dir.substr(1,dir.size()-2);
+            if(dir.empty()||PathIsRelativeW(dir.c_str())||PathIsUNCW(dir.c_str())||dir.find(L'"')!=wstring::npos)continue;
+            auto file=dir+L"\\adb.exe";
+            auto attrib=GetFileAttributesW(file.c_str());
+            if(attrib!=INVALID_FILE_ATTRIBUTES&&!(attrib&FILE_ATTRIBUTE_DIRECTORY))return file;
+        }
+    }
     return {};
 }
 wstring managedRoot(){
@@ -78,7 +91,7 @@ wstring managedAdb(){
 wstring adbPath(){
     auto path=managedAdb();
     if(path.empty())path=sdkAdb();
-    require(!path.empty(),L"Open ADB setup to install Android SDK Platform-Tools, then refresh devices.");
+    require(!path.empty(),L"Run Install-ADBPlatformTools in PowerShell or use ADB setup, then refresh devices.");
     return path;
 }
 struct Handle {

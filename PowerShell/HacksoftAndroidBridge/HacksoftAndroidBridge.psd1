@@ -1,6 +1,6 @@
 @{
     RootModule = 'HacksoftAndroidBridge.psm1'
-    ModuleVersion = '1.5.0'
+    ModuleVersion = '1.6.0'
     GUID = '3a5620a3-7a41-4006-937e-6a324365465f'
     Author = 'Hacksoft'
     CompanyName = 'Hacksoft'
@@ -11,7 +11,8 @@
     CompatiblePSEditions = @('Core')
     ProcessorArchitecture = 'Amd64'
     FunctionsToExport = @('Get-ADBDevice','Get-HotspotProfile','Connect-Hotspot','Connect-ADB','Disconnect-ADB',
-        'Start-ADBMirror','Stop-ADBMirror','Update-ADBCrop','Get-ADBShortcut')
+        'Start-ADBMirror','Stop-ADBMirror','Update-ADBCrop','Get-ADBShortcut',
+        'Get-ADBTools','Install-ADBPlatformTools','Install-Scrcpy','Get-ADBMirror','Get-BridgePhone','Register-BridgePhone')
     CmdletsToExport = @()
     AliasesToExport = @()
     VariablesToExport = @()
@@ -20,7 +21,7 @@
             Tags = @('Windows','Android','ADB','scrcpy','Hotspot','Bluetooth')
             LicenseUri = 'https://hacksoft2.github.io/powershell-module-help/licenses/Sustainable-Use-1.0.txt'
             ProjectUri = 'https://github.com/hacksoft2/HacksoftBridge'
-            ReleaseNotes = 'New module name with the same nine commands and its own Update-Help feed. Bluetooth requests require the paired desktop application.'
+            ReleaseNotes = 'Standalone Bluetooth pairing, tool downloads and shared mirror control. The desktop app is optional.'
         }
     }
 }

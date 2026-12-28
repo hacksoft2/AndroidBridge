@@ -4,7 +4,7 @@
 namespace native {
 using namespace mirror;
 using Emit=void (WINAPI*)(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*);
-enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts };
+enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone };
 struct Options {
     int mode,flags,angle,limit,fps,width,height,top,bottom;
     const wchar_t *serial,*model,*endpoint,*profile,*record;
@@ -31,6 +31,45 @@ void run(Action action,const Options& o,Emit emit){
         for(auto& p:wifi.profiles)if(names.insert(p.second).second)emit(p.second.c_str(),L"",L"",L"");
         return;
     }
+    if(action==Action::Mirrors){
+        MirrorLock lock;MirrorTable table;table.load();
+        for(auto& row:table.rows)emit(row.serial,row.model,std::to_wstring(row.pid).c_str(),row.recording()?L"Recording":L"Mirroring");
+        return;
+    }
+    if(action==Action::Tools||action==Action::InstallAdb||action==Action::InstallScrcpy){
+        std::atomic<DWORD> received{0};
+        if(action==Action::InstallAdb)installer::installPlatformTools(cancel,received);
+        if(action==Action::InstallScrcpy){
+            auto file=installer::installScreen(managedRoot(),cancel,received);
+            require(write(scrcpyKey,file),L"Cannot select the installed scrcpy executable.");
+        }
+        if(action!=Action::InstallScrcpy){
+            auto path=managedAdb();if(path.empty())path=sdkAdb();
+            emit(L"adb",path.c_str(),L"Install-ADBPlatformTools",path.empty()?L"Missing":L"Ready");
+        }
+        if(action!=Action::InstallAdb){
+            auto path=read(scrcpyKey);if(path.empty())path=automaticScrcpy();
+            emit(L"scrcpy",path.c_str(),L"Install-Scrcpy",validScrcpy(path)?L"Ready":L"Missing");
+        }
+        return;
+    }
+    if(action==Action::Phones){
+        for(auto& p:paired())emit(p.szName,standalone::address(p.Address.ullLong).c_str(),L"Bluetooth",
+            standalone::saved()==p.Address.ullLong?L"Registered":L"Paired");
+        return;
+    }
+    if(action==Action::PairCode||action==Action::RegisterPhone){
+        auto p=standalone::device(o.serial);
+        require(!bridgeWindow(),L"Exit the running desktop app before changing its phone pairing.");
+        if(action==Action::PairCode){
+            Key key;key.Open(true);
+            emit(key.Code().c_str(),L"",L"",L"");
+        }else{
+            standalone::connect(p.Address.ullLong,true);
+            emit(p.szName,o.serial,L"Bluetooth",L"Registered");
+        }
+        return;
+    }
     Settings s;
     if(!*o.profile&&(action==Action::Hotspot||(action==Action::Connect&&(o.mode==0||o.mode==3))))
         s=connectivity::quickSettings(true,false);
@@ -55,7 +94,10 @@ void run(Action action,const Options& o,Emit emit){
         L"Use a numeric IP address and port without a device selector or USB mode.");
     if(o.flags&256)s.request=false;
     else if(s.mode==3||(o.flags&128)||(*o.profile&&read(std::to_wstring(M_BRIDGE))==L"1"))s.request=true;
-    if(*o.model||*o.serial){
+    if(action==Action::Stop||action==Action::Recheck){
+        require(!*o.model||!*o.serial,L"Select a serial or a model.");
+        s.phone.serial=o.serial;s.mirrorModel=o.model;
+    }else if(*o.model||*o.serial){
         auto list=wide(runAdb(adbPath(),L"devices -l",cancel));
         s.phone=selectPhone(phones(list),o.serial,o.model);
     }
@@ -71,7 +113,6 @@ void run(Action action,const Options& o,Emit emit){
     int task=action==Action::Connect?M_GO:action==Action::Start?M_START:action==Action::Stop?M_STOP:
         action==Action::Recheck?M_RECHECK:action==Action::Disconnect?M_DROP:action==Action::Shortcuts?M_KEYS:0;
     require(task!=0,L"Unknown Bridge action.");
-    if(task==M_START)require(!live.active(),L"This session already has a mirror. Stop it before starting another.");
     auto result=Operation{s,cancel,{},{}}.run(task);
     require(result.success,result.status);
     if(task==M_KEYS)emit(result.help.c_str(),L"",L"",L"");

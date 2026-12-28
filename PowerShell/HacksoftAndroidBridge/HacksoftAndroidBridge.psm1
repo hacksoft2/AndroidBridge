@@ -1,10 +1,10 @@
-using namespace Hacksoft.AndroidBridge.V150
+using namespace Hacksoft.AndroidBridge.V160
 using namespace System.Management.Automation
 
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Hacksoft Android Bridge requires PowerShell 7.2 or later for Windows x64.'
 }
-if (!('Hacksoft.AndroidBridge.V150.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
+if (!('Hacksoft.AndroidBridge.V160.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
 [Native]::Initialize((Resolve-Path -LiteralPath "$PSScriptRoot\HacksoftBridge.Core.dll" -ErrorAction Stop).ProviderPath)
 
 function Invoke-Bridge {
@@ -23,8 +23,14 @@ function Invoke-Bridge {
         $bit *= 2
     }
     foreach ($row in [Native]::Run($Task, $settings)) {
-        if ($Task -in 'Profiles','Shortcuts') { $row[0] }
-        elseif ($Task -eq 'Hotspot') {
+        if ($Task -in 'Profiles','Shortcuts','PairCode') { $row[0] }
+        elseif ($Task -in 'Tools','InstallAdb','InstallScrcpy') {
+            [pscustomobject]@{ Name=$row[0]; Path=$row[1]; InstallCommand=$row[2]; Status=$row[3] }
+        } elseif ($Task -eq 'Mirrors') {
+            [pscustomobject]@{ DeviceSerial=$row[0]; DeviceModel=$row[1]; ProcessId=[int]$row[2]; Status=$row[3] }
+        } elseif ($Task -in 'Phones','RegisterPhone') {
+            [pscustomobject]@{ Name=$row[0]; BluetoothAddress=$row[1]; Status=$row[3] }
+        } elseif ($Task -eq 'Hotspot') {
             [pscustomobject]@{ HotspotProfile=$row[0]; Gateway=$row[1]; Status=$row[3] }
         } elseif (!$row[0] -and $Task -eq 'Devices') { Write-Warning $row[3] }
         else { [pscustomobject]@{ DeviceSerial=$row[0]; DeviceModel=$row[1]; Transport=$row[2]; Status=$row[3] } }
@@ -94,7 +100,7 @@ function Connect-Hotspot {
     .SYNOPSIS
     Join a saved phone hotspot.
     .DESCRIPTION
-    If necessary, request activation through the running, paired desktop app over Bluetooth. Wait for Wi-Fi and a gateway. Changing Wi-Fi networks can interrupt Internet access and use mobile data.
+    If necessary, request activation by Bluetooth using Register-BridgePhone or the running app’s connection. Wait for Wi-Fi and a gateway. Changing Wi-Fi networks can interrupt Internet access and use mobile data.
     .PARAMETER HotspotProfile
     Name of the saved Windows Wi-Fi profile. Press Tab to list profiles. If omitted, Bridge uses its saved profile when available.
     .PARAMETER WiFiOnly
@@ -128,7 +134,7 @@ function Start-ADBMirror {
     .SYNOPSIS
     Start scrcpy on an authorized ADB connection.
     .DESCRIPTION
-    Connect first with Connect-ADB. Select a serial when more than one connection matches. Use Bridge Settings to install or select scrcpy. One mirror can run in this PowerShell process. Audio stays on the phone by default.
+    Connect first with Connect-ADB. Select a serial when more than one connection matches. Use Install-Scrcpy to install scrcpy. The module shares one mirror per phone with the desktop app. A second start keeps the existing options. Audio stays on the phone by default.
     .PARAMETER DeviceSerial
     Select one authorized ADB serial exactly as shown by Get-ADBDevice. Omit DeviceModel. Press Tab to list choices.
     .PARAMETER DeviceModel
@@ -204,7 +210,7 @@ function Connect-ADB {
     .DESCRIPTION
     Auto tries USB first, then wireless ADB, then the configured hotspot. Phone approval or wireless pairing must already be in place. A device selector must match a current authorized connection. Mirroring is optional.
     .PARAMETER Mode
-    Choose Auto (default), USB, Wireless or Hotspot. Hotspot requests activation through the paired desktop app if necessary.
+    Choose Auto (default), USB, Wireless or Hotspot. Hotspot requests activation over paired Bluetooth if necessary.
     .PARAMETER DeviceSerial
     Select one authorized ADB serial exactly as shown by Get-ADBDevice. Omit DeviceModel. Press Tab to list choices.
     .PARAMETER DeviceModel
@@ -214,7 +220,7 @@ function Connect-ADB {
     .PARAMETER Endpoint
     Wireless connection address in IPv4:port or [IPv6]:port form. Use the connection port after pairing. Omit DeviceSerial and DeviceModel. Incompatible with USB mode.
     .PARAMETER RequestHotspot
-    Allow a Bluetooth activation request when Auto falls back to the hotspot. Requires the paired desktop app. Hotspot mode already requests activation.
+    Allow a Bluetooth activation request when Auto falls back to the hotspot. Use Register-BridgePhone for standalone pairing. Hotspot mode already requests activation.
     .PARAMETER StartScrcpy
     Start mirroring after ADB connects. Put this switch before mirror options for Tab completion. See Get-Help Start-ADBMirror -Full.
     .EXAMPLE
@@ -322,9 +328,13 @@ function Disconnect-ADB {
 function Stop-ADBMirror {
     <#
     .SYNOPSIS
-    Close the mirror started by this PowerShell process.
+    Close a mirror started by the module or Windows app.
     .DESCRIPTION
-    Leave ADB connected. A mirror started in the Windows app or another PowerShell process is managed there.
+    Leave ADB connected. Use Get-ADBMirror to list sessions. Select one when several mirrors are active.
+    .PARAMETER DeviceSerial
+    Select the exact serial from Get-ADBMirror. Omit DeviceModel.
+    .PARAMETER DeviceModel
+    Select one model from Get-ADBMirror. Use DeviceSerial for identical models.
     .EXAMPLE
     Stop-ADBMirror
     .EXAMPLE
@@ -338,15 +348,26 @@ function Stop-ADBMirror {
     .LINK
     Start-ADBMirror
     #>
-    [CmdletBinding(SupportsShouldProcess)] param()
-    if ($PSCmdlet.ShouldProcess('Current PowerShell mirror','Stop scrcpy')) { Invoke-Bridge Stop }
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [ArgumentCompleter({param($c,$p,$w) (Get-ADBMirror).$p | Where-Object { $_ -like "$w*" } | ForEach-Object { "'{0}'" -f $_.Replace("'","''") }})]
+        [ValidateNotNullOrEmpty()][string]$DeviceSerial,
+        [ArgumentCompleter({param($c,$p,$w) (Get-ADBMirror).$p | Where-Object { $_ -like "$w*" } | ForEach-Object { "'{0}'" -f $_.Replace("'","''") }})]
+        [ValidateNotNullOrEmpty()][string]$DeviceModel
+    )
+    $target = if ($DeviceSerial) { $DeviceSerial } elseif ($DeviceModel) { $DeviceModel } else { 'Single Bridge mirror' }
+    if ($PSCmdlet.ShouldProcess($target,'Stop scrcpy')) { Invoke-Bridge Stop $PSBoundParameters }
 }
 function Update-ADBCrop {
     <#
     .SYNOPSIS
     Detect black bars again on a running mirror.
     .DESCRIPTION
-    Start the new video and wait until the controls disappear. This restarts scrcpy on the same ADB connection. Requires a non-recording mirror started in this PowerShell process.
+    Start the new video and wait until the controls disappear. This restarts scrcpy on the same ADB connection. Requires a non-recording mirror started by the module or desktop app.
+    .PARAMETER DeviceSerial
+    Select the exact serial from Get-ADBMirror. Omit DeviceModel.
+    .PARAMETER DeviceModel
+    Select one model from Get-ADBMirror. Use DeviceSerial for identical models.
     .EXAMPLE
     Update-ADBCrop
     .EXAMPLE
@@ -360,15 +381,22 @@ function Update-ADBCrop {
     .LINK
     Start-ADBMirror
     #>
-    [CmdletBinding(SupportsShouldProcess)] param()
-    if ($PSCmdlet.ShouldProcess('Current PowerShell mirror','Recheck crop')) { Invoke-Bridge Recheck }
+    [CmdletBinding(SupportsShouldProcess)]
+    param(
+        [ArgumentCompleter({param($c,$p,$w) (Get-ADBMirror).$p | Where-Object { $_ -like "$w*" } | ForEach-Object { "'{0}'" -f $_.Replace("'","''") }})]
+        [ValidateNotNullOrEmpty()][string]$DeviceSerial,
+        [ArgumentCompleter({param($c,$p,$w) (Get-ADBMirror).$p | Where-Object { $_ -like "$w*" } | ForEach-Object { "'{0}'" -f $_.Replace("'","''") }})]
+        [ValidateNotNullOrEmpty()][string]$DeviceModel
+    )
+    $target = if ($DeviceSerial) { $DeviceSerial } elseif ($DeviceModel) { $DeviceModel } else { 'Single Bridge mirror' }
+    if ($PSCmdlet.ShouldProcess($target,'Recheck crop')) { Invoke-Bridge Recheck $PSBoundParameters }
 }
 function Get-ADBShortcut {
     <#
     .SYNOPSIS
     Show shortcuts for the selected scrcpy version.
     .DESCRIPTION
-    Read shortcut information from the installed scrcpy executable. Choose a binary in Bridge Settings first. This command does not launch a mirror.
+    Read shortcut information from the installed scrcpy executable. Use Install-Scrcpy if necessary. This command does not launch a mirror.
     .EXAMPLE
     Get-ADBShortcut
     .EXAMPLE
@@ -385,3 +413,173 @@ function Get-ADBShortcut {
     [CmdletBinding()] param()
     Invoke-Bridge Shortcuts
 }
+
+function Get-ADBTools {
+    <#
+    .SYNOPSIS
+    Check the ADB and scrcpy executable paths.
+    .DESCRIPTION
+    Show the current per-user tools and the command to install each missing tool. This check does not download files or start the ADB server.
+    .EXAMPLE
+    Get-ADBTools
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with Name, Path, InstallCommand and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Install-Scrcpy
+    #>
+    [CmdletBinding()] param()
+    Invoke-Bridge Tools
+}
+
+function Install-ADBPlatformTools {
+    <#
+    .SYNOPSIS
+    Download Google Android SDK Platform-Tools for this Windows account.
+    .DESCRIPTION
+    Read https://developer.android.com/studio/terms first. Verify the pinned Google download and select the new private copy of adb and fastboot for Bridge. Existing SDK files and the running ADB server stay in place. The command does not change PATH.
+    .PARAMETER AcceptLicense
+    Confirm that you have read and accepted the Google Android SDK license. Required in unattended sessions.
+    .EXAMPLE
+    Install-ADBPlatformTools -WhatIf
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with Name, Path, InstallCommand and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Get-ADBTools
+    #>
+    [CmdletBinding(SupportsShouldProcess)] param([switch]$AcceptLicense)
+    if (!$PSCmdlet.ShouldProcess('Current Windows account','Download and select Android SDK Platform-Tools 37.0.3')) { return }
+    if (!$AcceptLicense) {
+        if (!(Test-BridgeInteractive)) { throw 'Review https://developer.android.com/studio/terms and use -AcceptLicense only if you agree.' }
+        if ((Read-Host 'Do you accept the Android SDK terms at https://developer.android.com/studio/terms? [y/N]') -notin 'y','yes') { return }
+    }
+    Invoke-Bridge InstallAdb
+}
+
+function Install-Scrcpy {
+    <#
+    .SYNOPSIS
+    Download scrcpy for this Windows account.
+    .DESCRIPTION
+    Verify the pinned Genymobile Windows archive, or reuse the installed managed copy. Select this executable in the module and desktop app. This leaves other copies and PATH unchanged.
+    .EXAMPLE
+    Install-Scrcpy
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with Name, Path, InstallCommand and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Get-ADBTools
+    #>
+    [CmdletBinding(SupportsShouldProcess)] param()
+    if ($PSCmdlet.ShouldProcess('Current Windows account','Install and select scrcpy 5.2')) { Invoke-Bridge InstallScrcpy }
+}
+
+function Get-ADBMirror {
+    <#
+    .SYNOPSIS
+    List running Bridge mirrors on this desktop.
+    .DESCRIPTION
+    Show sessions started by the module or Windows app in this Windows session. A manually launched scrcpy window stays independent. Use DeviceSerial with Stop-ADBMirror or Update-ADBCrop to select a session.
+    .EXAMPLE
+    Get-ADBMirror
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with DeviceSerial, DeviceModel, ProcessId and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Start-ADBMirror
+    #>
+    [CmdletBinding()] param()
+    Invoke-Bridge Mirrors
+}
+
+function Get-BridgePhone {
+    <#
+    .SYNOPSIS
+    List devices paired in Windows Bluetooth settings.
+    .DESCRIPTION
+    Find the Bluetooth address for Register-BridgePhone. The list can include devices other than phones. Registered identifies the phone selected for signed hotspot requests.
+    .EXAMPLE
+    Get-BridgePhone
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with Name, BluetoothAddress and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Register-BridgePhone
+    #>
+    [CmdletBinding()] param()
+    Invoke-Bridge Phones
+}
+
+function Register-BridgePhone {
+    <#
+    .SYNOPSIS
+    Approve a Bluetooth phone for standalone hotspot requests.
+    .DESCRIPTION
+    Pair the phone in Windows Bluetooth settings. Exit the desktop app if running. On Android, enable the Bridge tile and select Pair a computer and this PC. Run the command and approve only a matching code on the phone. Registration selects this phone for both Windows interfaces. It keeps the current Windows signing key.
+    .PARAMETER BluetoothAddress
+    Select the 12 hexadecimal digits shown by Get-BridgePhone. Press Tab for paired addresses.
+    .EXAMPLE
+    Register-BridgePhone -BluetoothAddress '001122AABBCC'
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with Name, BluetoothAddress and Status.
+    .NOTES
+    Requires PowerShell 7.2 or later on Windows x64. The desktop application is optional.
+    .LINK
+    Get-BridgePhone
+    #>
+    [CmdletBinding(SupportsShouldProcess)] param(
+        [Parameter(Mandatory)]
+        [ArgumentCompleter({param($c,$p,$w) (Get-BridgePhone).BluetoothAddress | Where-Object { $_ -like "$w*" }})]
+        [ValidatePattern('^[0-9A-Fa-f]{12}$')][string]$BluetoothAddress
+    )
+    if (!$PSCmdlet.ShouldProcess($BluetoothAddress,'Register this phone as the Bridge hotspot device')) { return }
+    $argsForPhone = @{ DeviceSerial=$BluetoothAddress }
+    $code = Invoke-Bridge PairCode $argsForPhone
+    Write-Host "Approve only if your phone shows the same code as this PC ($code)."
+    Invoke-Bridge RegisterPhone $argsForPhone
+}
+
+function Test-BridgeInteractive {
+    $Host.Name -eq 'ConsoleHost' -and [Environment]::UserInteractive -and
+        ![Console]::IsInputRedirected -and ![Console]::IsOutputRedirected -and
+        !([Environment]::GetCommandLineArgs() -match '^-(?:noni.*|c|command.*|e|enc.*|f|file)$')
+}
+
+# Install-Module only copies files. Check on load, including command auto-load.
+# Never prompt during completion, script execution or unattended installation.
+function Initialize-BridgeTools {
+    $missing = @(Get-ADBTools | Where-Object Status -eq 'Missing')
+    if (!$missing.Count) { return }
+    $stack = Get-PSCallStack
+    if ($stack.Command -match 'TabExpansion|CompleteInput|Complete-BridgeValue') { return }
+    $interactive = (Test-BridgeInteractive) -and !$WhatIfPreference -and
+        !($stack.ScriptName -match '\.ps1$') -and !($stack.InvocationInfo.Line -match '-WhatIf|Install-(ADBPlatformTools|Scrcpy)')
+    foreach ($tool in $missing) {
+        Write-Warning "$($tool.Name) is missing. Run $($tool.InstallCommand) to install it."
+        if ($interactive -and (Read-Host "Run $($tool.InstallCommand) now? [y/N]") -in 'y','yes') {
+            try {
+                if ($tool.Name -eq 'adb') { $null = Install-ADBPlatformTools }
+                else { $null = Install-Scrcpy }
+            } catch { Write-Warning $_.Exception.Message }
+        }
+    }
+}
+Initialize-BridgeTools

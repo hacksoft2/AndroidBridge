@@ -290,6 +290,17 @@ struct ScreenChoice {
         refresh(h);return true;
     }
 };
+void installPlatformTools(const std::atomic<bool>& cancel,std::atomic<DWORD>& received){
+    auto data=download(cancel,received);
+    auto id=guid();auto dir=fs::path(managedRoot())/id;
+    require(fs::create_directories(dir),L"Cannot create a private Platform-Tools directory.");
+    try{
+        extract(dir,data,cancel);
+        require(!cancel&&preferences::write(L"ToolsVersion",id),L"Could not activate Platform-Tools.");
+    }catch(...){
+        std::error_code ec;fs::remove_all(dir,ec);throw;
+    }
+}
 struct Install:Panel {
     std::atomic<DWORD> received{0};
     void refresh(){
@@ -315,15 +326,7 @@ struct Install:Panel {
         for(int control:{IN_GO,IN_RESET,IN_ACCEPT})enable(control,false);
         received=0;
         begin([this]{
-            auto data=download(cancel,received);
-            auto id=guid();auto dir=fs::path(managedRoot())/id;
-            require(fs::create_directories(dir),L"Cannot create a private Platform-Tools directory.");
-            try{
-                extract(dir,data,cancel);
-                require(!cancel&&preferences::write(L"ToolsVersion",id),L"Could not activate Platform-Tools.");
-            }catch(...){
-                std::error_code ec;fs::remove_all(dir,ec);throw;
-            }
+            installPlatformTools(cancel,received);
         });
     }
     void progress()override{

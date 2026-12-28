@@ -294,6 +294,20 @@ void automationTests(){
         try{native::selectPhone(candidates,L"",model);}catch(const Stop&){refused=true;}
         check(refused);
     }
+    {
+        mirror::MirrorTable sessions;
+        mirror::MirrorRecord one{};one.pid=101;one.flags=128;
+        wcscpy_s(one.serial,L"usb1");wcscpy_s(one.hardware,L"phone1");wcscpy_s(one.model,L"Same model");
+        auto two=one;two.pid=102;wcscpy_s(two.serial,L"usb2");wcscpy_s(two.hardware,L"phone2");
+        sessions.rows={one,two};
+        mirror::Phone wireless{};wireless.serial=L"192.0.2.1:5555";wireless.hardware=L"phone1";
+        check(sessions.find(wireless).pid==101&&sessions.find(wireless).recording());
+        wireless.hardware=L"phone3";check(!sessions.find(wireless).pid);
+        bool ambiguous=false;
+        try{sessions.find({},L"Same model");}catch(const setup::Stop&){ambiguous=true;}
+        check(ambiguous);
+        check(!one.checkProcess(GetCurrentProcess()));
+    }
     auto env=mirror::childEnvironment(L"C:\\Test Folder\\adb.exe");
     int paths=0;
     for(auto ptr=env.data();*ptr;ptr+=wcslen(ptr)+1)

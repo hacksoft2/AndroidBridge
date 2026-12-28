@@ -1,6 +1,6 @@
 # Hacksoft Android Bridge user manual
 
-**Windows 1.5.0 and Android 1.1.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.5.0)
+**Windows 1.6.0 and Android 1.1.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.0)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -16,13 +16,13 @@ In the main window or tray menu, select **User manual**. Search for a term such 
 
 ### Verify the downloads
 
-For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases/tag/powershell-v1.5.0). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
+For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.0). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
-certutil -hashfile Hacksoft-Android-Bridge-Setup-1.5.0-x64.exe SHA256
-certutil -hashfile HacksoftBridge-Portable-1.5.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge-PowerShell-1.5.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge.1.5.0.nupkg SHA256
+certutil -hashfile Hacksoft-Android-Bridge-Setup-1.6.0-x64.exe SHA256
+certutil -hashfile HacksoftBridge-Portable-1.6.0-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge-PowerShell-1.6.0-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge.1.6.0.nupkg SHA256
 certutil -hashfile HacksoftBridge-1.1.0.apk SHA256
 type SHA256.txt
 ```
@@ -31,7 +31,7 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.5.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.6.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
 2. Keep **Open Hacksoft Android Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
 4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.1.0 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
@@ -268,7 +268,9 @@ On first use, the app renames the previous `HKCU\Software\Hacksoft\Bridge` key, 
 
 ## PowerShell
 
-The renamed module keeps the same commands and settings. Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run `Import-Module .\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1` from the extracted folder in Windows x64 PowerShell 7.2 or later. For installed modules, run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh help. Try `Get-ADBDevice`, `Connect-ADB`, or `Connect-ADB -StartScrcpy -FitHeight -AutoTrim`. The desktop app handles paired Bluetooth requests. Keep it running to turn on your phone hotspot with `Connect-Hotspot`. See the [module manual](https://github.com/hacksoft2/HacksoftBridge/blob/main/PowerShell/HacksoftAndroidBridge/README.md).
+The renamed module keeps the same commands and settings. Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run `Import-Module .\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1` from the extracted folder in Windows x64 PowerShell 7.2 or later. For installed modules, run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh help. Try `Get-ADBDevice`, `Connect-ADB`, or `Connect-ADB -StartScrcpy -FitHeight -AutoTrim`. All 15 commands work without installing the Windows app. The module includes its own native DLL. When both are installed, use the same Windows account and privilege level. They share tool paths, phone approval, the ADB server and mirror sessions. Run `Get-ADBTools` to check for missing tools. Use `Install-ADBPlatformTools` and `Install-Scrcpy` as needed. Run `Get-BridgePhone` and use `Register-BridgePhone` for first-time Bluetooth pairing without the Windows app. `Connect-Hotspot` uses the running app’s Bluetooth link or opens its own when the app is closed.
+
+Use `Get-ADBMirror` to see the phone, process ID and recording status. Bridge 1.6 and the module share one mirror per phone on the same desktop. Starting again keeps the original options. Stop it first to change settings or start recording. For multiple mirrors, specify `-DeviceSerial` or a unique `-DeviceModel` with `Stop-ADBMirror` or `Update-ADBCrop`. Bridge leaves manually launched scrcpy windows alone. When Android hides its hardware serial, use the same ADB endpoint in both interfaces. See the [module manual](https://github.com/hacksoft2/HacksoftBridge/blob/main/PowerShell/HacksoftAndroidBridge/README.md).
 
 ## Troubleshooting
 

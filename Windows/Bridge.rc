@@ -8,8 +8,8 @@ PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 #endif
 1 VERSIONINFO
-FILEVERSION 1,5,0,0
-PRODUCTVERSION 1,5,0,0
+FILEVERSION 1,6,0,0
+PRODUCTVERSION 1,6,0,0
 FILEOS 0x40004
 #ifdef HB_DLL
 FILETYPE 2
@@ -23,14 +23,14 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Android Bridge"
-            VALUE "FileVersion", "1.5.0"
+            VALUE "FileVersion", "1.6.0"
 #ifdef HB_DLL
             VALUE "OriginalFilename", "HacksoftBridge.Core.dll"
 #else
             VALUE "OriginalFilename", "HacksoftBridge.exe"
 #endif
             VALUE "ProductName", "Hacksoft Android Bridge"
-            VALUE "ProductVersion", "1.5.0"
+            VALUE "ProductVersion", "1.6.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -286,7 +286,7 @@ BEGIN
 END
 IDD_MAIN DIALOGEX 0,0,626,268
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
-CAPTION "Hacksoft Android Bridge 1.5.0"
+CAPTION "Hacksoft Android Bridge 1.6.0"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
     CONTROL "",MARK,"STATIC",SS_OWNERDRAW,14,9,30,26
