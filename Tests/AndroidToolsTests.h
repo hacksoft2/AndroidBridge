@@ -16,6 +16,53 @@ string xml(std::initializer_list<std::pair<string,string>> entries){
     return result+"</hierarchy>";
 }
 void automationTests(){
+    for(auto dpi:{96,120,144,192,240,288})for(auto screen:{SIZE{800,600},SIZE{1280,720},SIZE{1920,1080},SIZE{1080,1920},SIZE{3840,2160}}){
+        auto frame=desktop::fit(1216,735,screen.cx-50,screen.cy-105,120,dpi);
+        check(frame.ratio>=0.85*dpi/120-0.0001);
+        check(frame.ratio<=(double)dpi/120);
+        if(frame.width>screen.cx-50||frame.height>screen.cy-105)check(frame.ratio<=0.85*dpi/120+0.0001);
+    }
+    logcat::Lines buffer;
+    check(buffer.take("a\xc3",2).empty());
+    check(logcat::formatLines(buffer.take("\xa9\nb\r\n",5))==L"a\u00e9\r\nb\r\n");
+    check(logcat::filterLines(L"Info\r\nError\r\n",L"ERR")==L"Error\r\n");
+    wstring many(logcat::viewLimit+500,L'Z');
+    logcat::trimView(many);check(many.size()<=logcat::viewLimit);
+    auto report=crashes::parse(L"FATAL EXCEPTION: main\nProcess: demo.app, PID: 1\nold\nFATAL EXCEPTION: main\nProcess: demo.app, PID: 33\nrecent\n");
+    check(report.size()==1&&report[L"demo.app"].find(L"recent")!=wstring::npos&&report[L"demo.app"].find(L"old")==wstring::npos);
+    check(fileTools::quote(L"John's Pictures")==L"'John'\\''s Pictures'");
+    check(!fileTools::validName(L"../phone")&&!fileTools::validName(L"bad\nname"));
+    const wchar_t rows[]=L"Fphoto 1.jpg\0DMy Folder\0F../no\0";
+    auto files=fileTools::parseList(wstring(rows,std::size(rows)-1));
+    check(files.size()==2&&files[0].folder&&files[1].name==L"photo 1.jpg");
+    auto summary=fileTools::overview(L"Demo phone\n16\n36\n/data 2097152 1048576 1048576 50%\n  level: 92\n");
+    check(summary.find(L"92%")!=wstring::npos&&summary.find(L"1 GiB")!=wstring::npos);
+    vector<BYTE> invalid(installer::sizeWanted);
+    check(!installer::verified(invalid));
+    // Opt-in integration test. Never switch the active ADB or start its server.
+    wchar_t network[8]{};
+    if(GetEnvironmentVariableW(L"HB_TEST_TOOLS_DOWNLOAD",network,8)==1&&network[0]==L'1'){
+        std::atomic<bool> stop{false};std::atomic<DWORD> received{0};
+        auto archive=installer::download(stop,received);
+        auto folder=std::filesystem::temp_directory_path()/toolsUi::guid();
+        check(std::filesystem::create_directory(folder));
+        try{
+            installer::extract(folder,archive,stop);
+            check(std::filesystem::exists(folder/L"platform-tools"/L"fastboot.exe"));
+        }catch(...){std::filesystem::remove_all(folder);throw;}
+        std::filesystem::remove_all(folder);
+    }
+    auto temp=std::filesystem::temp_directory_path()/(toolsUi::guid()+L".log");
+    {
+        logcat::Stream stream;auto file=std::make_shared<logcat::Sink>(temp.wstring());
+        stream.output(file);stream.publish("first\n");check(file->bytes==6&&std::filesystem::file_size(temp)==6);
+        stream.publish("next\n");check(file->bytes==11&&stream.lines==2);
+        stream.output(nullptr);stream.publish("not saved\n");check(file->bytes==11);
+        bool refused=false;
+        try{logcat::Sink overwrite(temp.wstring());}catch(const setup::Stop&){refused=true;}
+        check(refused);
+    }
+    std::filesystem::remove(temp);
     // Test the pixel sampler and natural-orientation crop with known black bands.
     auto bars=[](int w,int h,int x,int y){
         vector<BYTE> pixels(w*h*4);
@@ -34,6 +81,19 @@ void automationTests(){
     check(mirror::crop(portrait,plain,360,772).crop.empty());
     check(mirror::crop(black,black,360,772).crop.empty());
     check(mirror::crop(plain,plain,360,772).crop.empty());
+    mirror::Phone one{L"9",L"one",L"Demo",false},two{L"10",L"two",L"Other",false};
+    check(mirror::existing({one},{},L"").id==one.id);
+    check(mirror::existing({one,two},two,L"").id==two.id);
+    for(int scenario=0;scenario<4;scenario++){
+        bool rejected=false;
+        try{
+            if(scenario==0)mirror::existing({},{},L"");
+            if(scenario==1)mirror::existing({one,two},{},L"");
+            if(scenario==2)mirror::existing({one},two,L"");
+            if(scenario==3)mirror::existing({one},{},L"192.0.2.1:5555");
+        }catch(const setup::Stop&){rejected=true;}
+        check(rejected);
+    }
     mirror::Settings opts;
     check(mirror::argsFor(opts,{})==L" --no-audio");
     opts.audio=true;opts.view=true;opts.limit=1080;opts.fps=30;

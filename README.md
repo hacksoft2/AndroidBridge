@@ -14,7 +14,9 @@ The Windows app runs from a single executable. The Android app has a Quick Setti
 
 ## Windows tools in the source build
 
-Build the Windows app below for **Set up automatic hotspot**, **ADB & screen mirror** and **Package manager**. These tools run in the native Windows app. Install Android SDK Platform-Tools for ADB and scrcpy for optional mirroring. The Bluetooth request works without either tool.
+The native Windows app has automatic hotspot setup for Samsung, wireless ADB pairing, a package manager, device details, file transfers and screenshots. Open **Android message log** for live messages and crash reports. Right-click the tray icon and check **Save Android log to PC** to start a local log.
+
+Use **ADB setup** to download [Google’s standalone Platform-Tools](https://developer.android.com/tools/releases/platform-tools#downloads) or use your existing Android SDK. Install scrcpy separately for mirroring. Bluetooth requests work without either tool.
 
 Use **Movie viewing** to trim black bars and fit the picture to the desktop. See the [Windows tools guide](docs/MANUAL.md#windows-tools) for connection modes, recording, screen controls and app management.
 
@@ -95,7 +97,7 @@ echo %ERRORLEVEL%
 Windows\build.cmd test
 ```
 
-Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. The native tests cover simulated routine and package operations, device selection, crop detection and scrcpy options. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
+Exit code `0` means the local Windows checks passed. The second command uses a temporary signing key to test the phone verifier against requests from the C++ code. It checks pairing, the connection check and the hotspot command. It also checks rejection of altered requests. The native tests cover simulated routine and package operations, device selection, crop detection and scrcpy options. Set `HB_TEST_TOOLS_DOWNLOAD=1` before the second command to also test the verified Platform-Tools download in a temporary directory. This optional test needs Internet access. For a live test, follow [Check the connection](docs/MANUAL.md#check-the-connection).
 
 ## Source and license
 

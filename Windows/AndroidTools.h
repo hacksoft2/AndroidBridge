@@ -50,7 +50,7 @@ struct Review{
                 ShowWindow(GetDlgItem(h,REVIEW_APPLY),SW_HIDE);
                 SetDlgItemTextW(h,IDCANCEL,L"Close");
             }
-            SetFocus(GetDlgItem(h,IDCANCEL));
+            desktop::attach(h);            SetFocus(GetDlgItem(h,IDCANCEL));
             return FALSE;
         }
         if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(w)==IDCANCEL)){
@@ -339,7 +339,7 @@ INT_PTR CALLBACK packageDialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         for(auto label:{L"User apps",L"System apps",L"All apps"})
             SendDlgItemMessage(h,PK_SYSTEM,CB_ADDSTRING,0,(LPARAM)label);
         SendDlgItemMessage(h,PK_SYSTEM,CB_SETCURSEL,0,0);
-        SetTimer(h,1,100,nullptr);manager->begin(Action::Scan);return TRUE;
+        desktop::attach(h);        SetTimer(h,1,100,nullptr);manager->begin(Action::Scan);return TRUE;
     }
     if(!manager)return FALSE;
     if(msg==WM_CTLCOLORDLG)return (INT_PTR)background;

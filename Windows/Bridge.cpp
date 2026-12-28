@@ -237,10 +237,11 @@ HICON drawIcon(COLORREF color){
     ICONINFO ii{TRUE,0,0,m,b};auto icon=CreateIconIndirect(&ii);
     DeleteObject(m);DeleteObject(b);DeleteDC(dc);return icon;
 }
+bool savingLog=false;
 void iconUpdate(bool add=false){
     tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     tray.uCallbackMessage=Tray;tray.hIcon=icons[state];
-    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s",bridgeStateLabels[state]);
+    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s%s",bridgeStateLabels[state],savingLog?L" · Saving Android log":L"");
     if(!Shell_NotifyIcon(add?NIM_ADD:NIM_MODIFY,&tray)&&!add)Shell_NotifyIcon(NIM_ADD,&tray);
     SendMessage(window,WM_SETICON,ICON_SMALL,(LPARAM)tray.hIcon);
 }
@@ -291,17 +292,25 @@ void start(ULONGLONG addr,bool pairing){
     std::thread(worker,generation,addr,pairing).detach();
 }
 void menu(){
-    POINT pt;GetCursorPos(&pt);SetForegroundWindow(window);
+    const bool blocked=!IsWindowEnabled(window);
+    POINT pt;GetCursorPos(&pt);SetForegroundWindow(blocked?GetLastActivePopup(window):window);
     HMENU m=CreatePopupMenu();
     AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Bridge");
     AppendMenu(m,MF_STRING,SCREEN_TOOLS,L"ADB && screen mirror");
     AppendMenu(m,MF_STRING,PACKAGE_TOOLS,L"Package manager");
+    AppendMenu(m,MF_STRING,LOG_TOOLS,L"Android message log");
+    AppendMenu(m,MF_STRING|(savingLog?MF_CHECKED:MF_UNCHECKED),LOG_TOGGLE,L"Save Android log to PC");
+    AppendMenu(m,MF_STRING,DEV_TOOLS,L"Device and files");
+    AppendMenu(m,MF_STRING,SETUP_TOOLS,L"ADB setup");
+    AppendMenu(m,MF_STRING,SETTINGS_TOOLS,L"Settings…");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING|(state==Online&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Request mobile hotspot");
     AppendMenu(m,MF_STRING|(state==Pairing?MF_GRAYED:0),SETUP_AUTO,L"Set up automatic hotspot");
     AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
+    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,HOTSPOT,SETUP_AUTO,POWER,QUITAPP})
+        EnableMenuItem(m,id,MF_BYCOMMAND|MF_GRAYED);
     auto cmd=TrackPopupMenu(m,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
     DestroyMenu(m);
     if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
@@ -319,17 +328,26 @@ HFONT face(int size){
     return CreateFontW(-MulDiv(size,GetDpiForWindow(window),72),0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
 }
+#include "Desktop.h"
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 #include "Mirror.h"
+#include "ToolsUi.h"
+#include "Logcat.h"
 INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     if(restartMessage && msg==restartMessage){iconUpdate(true);return TRUE;}
     switch(msg){
     case WM_INITDIALOG:{
         window=h;restartMessage=RegisterWindowMessageW(L"TaskbarCreated");theme();
+        try{
+            if(setup::sdkAdb().empty()&&setup::managedAdb().empty()&&!get<DWORD>(L"OfferedSetup",RRF_RT_REG_DWORD,0)){
+                save(L"OfferedSetup",DWORD(1));PostMessage(h,WM_COMMAND,SETUP_TOOLS,0);
+            }
+        }catch(const setup::Stop&){}
         heading=face(16);fontCode=face(14);
         SendDlgItemMessage(h,HEAD,WM_SETFONT,(WPARAM)heading,0);
         SendDlgItemMessage(h,CODE,WM_SETFONT,(WPARAM)fontCode,0);
+        desktop::attach(h);
         for(int i=0;i<4;i++)icons[i]=drawIcon(colors[i]);
         phone=get<ULONGLONG>(L"Phone",RRF_RT_REG_QWORD,0);
         listPhones();iconUpdate(true);
@@ -400,10 +418,15 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         }else SetWindowLongPtrW(h,DWLP_MSGRESULT,0);
         return TRUE;
     case WM_COMMAND:{
-        if(!IsWindowEnabled(h))return TRUE;
+        if(!IsWindowEnabled(h)&&LOWORD(w)!=LOG_TOGGLE&&LOWORD(w)!=LOG_TOOLS)return TRUE;
         switch(LOWORD(w)){
         case SCREEN_TOOLS:mirror::open(h);break;
         case PACKAGE_TOOLS:androidTools::openManager(h);break;
+        case LOG_TOOLS:logcat::open();break;
+        case LOG_TOGGLE:logcat::toggle();break;
+        case DEV_TOOLS:fileTools::open(h);break;
+        case SETUP_TOOLS:installer::open(h);break;
+        case SETTINGS_TOOLS:folders::open(h);break;
         case SETUP_AUTO:
             if(state!=Pairing)setup::open(h);
             break;
@@ -430,12 +453,12 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                 sendHotspot=true;button(HOTSPOT,false);detail(L"Waiting for a reply from your phone…");
             }break;
         case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
-        case QUITAPP:running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);EndDialog(h,0);break;
+        case QUITAPP:logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);EndDialog(h,0);break;
         }
         return TRUE;
     }
     case Tray:
-        if(!IsWindowEnabled(h)){SetForegroundWindow(GetLastActivePopup(h));return TRUE;}
+        if(!IsWindowEnabled(h)&&l!=WM_RBUTTONUP){SetForegroundWindow(GetLastActivePopup(h));return TRUE;}
         if(l==WM_LBUTTONUP)show();
         if(l==WM_RBUTTONUP)menu();
         return TRUE;

@@ -86,22 +86,28 @@ The bridge sends a request to start tethering. It cannot guarantee unattended ac
 
 These features are in the current Windows source build. The original preview download has the Bluetooth controls only.
 
+### First-time setup
+
+If Bridge cannot find Android SDK Platform-Tools, it offers **ADB setup** on first use. You can skip setup and reopen it from the main window or tray. Review Google’s license, accept it if you agree, then click **Install Platform-Tools**. Bridge downloads the standalone Windows package from Google over HTTPS, verifies the pinned SHA-256 digest and tests the extracted ADB version. The current package is 37.0.3 and includes fastboot.
+
+Installation uses a new folder under `%LOCALAPPDATA%\Hacksoft\Bridge\Tools`. Reinstall creates a fresh copy. The app activates it after verification. **Use existing SDK** selects the previously detected SDK when available. Bridge leaves the system PATH and existing SDK files unchanged. It uses the shared ADB server and selects a device by transport. Stopping a log ends just that logcat client.
+
 ### Connect a phone
 
-Install Android SDK Platform-Tools in `%LOCALAPPDATA%\Android\Sdk` or set `ANDROID_SDK_ROOT` or `ANDROID_HOME` to your SDK folder. Restart the app. Choose **ADB & screen mirror**. Refresh after you authorize a phone. Select a specific device when several are available. For automatic selection, leave the address blank.
+For an existing SDK, put Platform-Tools in `%LOCALAPPDATA%\Android\Sdk` or set `ANDROID_SDK_ROOT` or `ANDROID_HOME` to your SDK folder. Restart the app. Choose **ADB & screen mirror**. Refresh after you authorize a phone. Select a specific device when several are available. For automatic selection, leave the address blank.
 
 | Mode | Action |
 | --- | --- |
 | Auto | Prefer USB, then wireless ADB, then the selected hotspot. An explicit device or address takes priority. |
 | USB | Use a data cable and approve the debugging prompt on the phone. |
-| Wireless | Pair with the Android SDK first if necessary. Use a discovered address or enter the IP and connection port from Wireless debugging. The pairing port is separate. |
+| Wireless | If needed, use **Pair by code** on the same Wi-Fi network. On the phone open **Developer options → Wireless debugging → Pair device with pairing code** and enter the temporary IP, port and six digits in Bridge. Use a discovered address or enter the IP and connection port from Wireless debugging. The pairing port is separate. |
 | Hotspot | Select a previously saved Windows Wi-Fi profile. Select **Request hotspot via bridge** to ask the paired phone to start sharing over Bluetooth before Windows joins it. Connecting can change the PC’s network. |
 
 Hotspot mode uses the phone’s gateway address. It tries an available matching ADB port or port 5555 if no port is known. With a USB device selected, **Enable port 5555 via USB** requests legacy TCP debugging. Use this only on a trusted private network. **Stop port 5555** requests USB mode again and can end your connection. **Disconnect wireless** closes the selected PC connection. Android Wireless debugging has its own switch. Bluetooth cannot enable disabled debugging or grant approval.
 
 ### Mirror and record
 
-Install scrcpy on your PATH or in `C:\Tools\ADB\SCRCPY`. Check **Launch scrcpy** to mirror after connecting. Leave **Audio on PC** clear to keep the phone’s audio route. Choose a rotation, frame rate, maximum video size and window size as needed. Leave limits empty to use scrcpy defaults. **Phone screen off** requires control, so clear **View only**. To record, choose a new MP4 or MKV filename. Use **Shortcuts** to see the commands for your installed version.
+Install scrcpy on your PATH or in `C:\Tools\ADB\SCRCPY`. **Connect ADB** only connects the device. Choose **Start mirror** separately to use an existing authorized ADB connection. If you are already connected, you can skip **Connect ADB**. Select the device explicitly when several are connected. **Stop mirror** closes this instance of scrcpy and leaves ADB connected. Leave **Audio on PC** clear to keep the phone’s audio route. Choose a rotation, frame rate, maximum video size and window size as needed. Leave limits empty to use scrcpy defaults. **Phone screen off** requires control, so clear **View only**. To record, choose a new MP4 or MKV filename. Use **Shortcuts** to see the commands for your installed version.
 
 ### Movie viewing
 
@@ -116,6 +122,30 @@ Use **Save log** to write a diagnostic file. **Remove private data** starts chec
 Select an authorized phone with the primary Android user active. Filter user apps, system apps or both by name or package ID. The app temporarily copies a label reader to Android’s local temporary directory, runs it and requests removal. It shows the package ID alone when a label is unavailable.
 
 Hold Ctrl to select individual apps or Shift for a range. Choose **Uninstall** and review all selected apps before confirming. Removal applies to Android user 0 and can delete app data. System apps and Hacksoft Bridge are protected. Review the result for each package. Use **Install APK** to install or update one trusted APK.
+
+### Save folders
+
+Open **Settings** on the main window or tray. **Screenshot folder** defaults to the Windows Pictures folder under `ADB Screenshots`. **Android log folder** defaults to Windows Downloads. Pick local folders with **Browse**, then select **Save**. **Restore defaults** resets both fields. Select **Save** to apply the defaults. Preferences are per Windows account. Changing the log folder applies to new files and leaves an active capture in place.
+
+### Android message log
+
+1. Open **Android message log**. Select an authorized device and click **Start live log**. The viewer follows Android logcat from its most recent entry. It can stay open beside the other tools.
+2. Type in **Filter view** to show matching text. **Pause view** freezes the screen so you can scroll and copy messages. **Clear view** affects the display only. The viewer keeps recent lines in memory and drops older ones as it fills.
+3. Check **Save to file** before starting or during a session. The default is a new `Android-<date>-<time>-<milliseconds>.log` file in Downloads. **Settings** changes the default for the viewer and tray. Use **Browse** to choose an unused local filename. A text editor can read the UTF-8 file during capture. Saving starts with incoming messages and includes messages hidden by filters or a paused view.
+4. Right-click the Bridge tray icon and select **Save Android log to PC** for a shortcut. One authorized device starts a background session. With multiple devices, select one in the viewer and click **Start live log**. The check mark indicates active file capture. Select the item again to stop saving. A visible viewer can continue to stream.
+5. Use **Crash reports** to read up to 1,500 recent crash entries. Select a process to view its latest recognized crash. Android can remove older entries or restrict the messages available to ADB.
+
+The source list also offers **Kernel (dmesg)**. This requires permission to read the kernel buffer and support for `dmesg -W` on the selected Android device. Bridge checks permission before opening a file. If access is denied, select **Android messages (logcat)**. A kernel recording uses the same log folder and a `Dmesg-` filename prefix.
+
+**Privacy and disk use** — Phone logs can include private content, identifiers and app data. This is a raw log, separate from the redacted connection report. Review it before sharing. Files grow until you stop saving, the device disconnects, the disk fills or Bridge exits. File capture starts off each time you open Bridge.
+
+### Device and files
+
+Select the authorized device to check its Android release, battery and storage. Double-click a folder to browse shared storage. **Copy to PC** downloads a selected file. **Copy to phone** asks you to confirm the file and destination. Transfers preserve existing files. Access depends on Android storage permissions. **Save screenshot** saves a timestamped PNG from the current display with one click. **Open folder** opens the screenshot directory. Protected content can appear blank.
+
+### Display and window controls
+
+Bridge uses the monitor work area and Windows scaling. Small windows can scroll vertically or horizontally. Use Shift and the mouse wheel for horizontal scrolling. The main window’s **X** hides Bridge in the tray. The log viewer’s **X** hides a running session. Use **Android message log** in the tray to reopen it. **Stop live log** or the viewer’s **Close** button ends capture. Use **Exit** to quit Bridge.
 
 ## Controls
 

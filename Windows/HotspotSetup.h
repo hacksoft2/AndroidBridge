@@ -52,7 +52,7 @@ vector<Device> parseDevices(const wstring& output){
     }
     return result;
 }
-wstring adbPath(){
+wstring sdkAdb(){
     for(auto variable:{L"LOCALAPPDATA",L"ANDROID_SDK_ROOT",L"ANDROID_HOME"}){
         wchar_t buf[32768]{};
         DWORD n=GetEnvironmentVariableW(variable,buf,32768);
@@ -61,7 +61,26 @@ wstring adbPath(){
         auto file=dir+L"\\platform-tools\\adb.exe";
         if(GetFileAttributesW(file.c_str())!=INVALID_FILE_ATTRIBUTES)return file;
     }
-    throw Stop{L"Install Android SDK Platform-Tools for setup. Use the standard SDK folder or set ANDROID_HOME to your SDK. Restart the app after changing the path."};
+    return {};
+}
+wstring managedRoot(){
+    wchar_t dir[2048]{};
+    auto n=GetEnvironmentVariableW(L"LOCALAPPDATA",dir,2048);
+    require(n>0&&n<2048,L"Windows could not find the local app data folder.");
+    return wstring(dir)+L"\\Hacksoft\\Bridge\\Tools";
+}
+wstring managedAdb(){
+    wchar_t id[50]{};DWORD size=sizeof id;
+    if(RegGetValueW(HKEY_CURRENT_USER,store,L"ToolsVersion",RRF_RT_REG_SZ,nullptr,id,&size)!=ERROR_SUCCESS)return {};
+    GUID guid{};if(wcslen(id)!=38||FAILED(CLSIDFromString(id,&guid)))return {};
+    auto path=managedRoot()+L"\\"+id+L"\\platform-tools\\adb.exe";
+    return GetFileAttributesW(path.c_str())==INVALID_FILE_ATTRIBUTES?L"":path;
+}
+wstring adbPath(){
+    auto path=managedAdb();
+    if(path.empty())path=sdkAdb();
+    require(!path.empty(),L"Open ADB setup to install Android SDK Platform-Tools, then refresh devices.");
+    return path;
 }
 struct Handle {
     HANDLE h=nullptr;
@@ -70,15 +89,23 @@ struct Handle {
     void close(){if(h && h!=INVALID_HANDLE_VALUE)CloseHandle(h);h=nullptr;}
     ~Handle(){close();}
 };
+// Serialize creation of inheritable pipe handles across concurrent ADB tools.
+inline std::mutex spawnLock;
 // Drain both streams even for large UI trees. Never invoke a Windows shell.
 // Only a numeric ADB transport ID and application constants go into commands.
-string runAdb(const wstring& path,const wstring& args,const std::atomic<bool>& cancel,DWORD limit=18000,bool collectFailure=false){
+string runAdb(const wstring& path,const wstring& args,const std::atomic<bool>& cancel,DWORD limit=18000,bool collectFailure=false,const string& input={}){
     require(!cancel,L"Setup canceled.");
     SECURITY_ATTRIBUTES sa{sizeof(sa),nullptr,TRUE};
+    std::unique_lock<std::mutex> guard(spawnLock);
     Handle in,out,devnull,process,thread;
     const wchar_t* failure=L"Could not run Android SDK Platform-Tools. Check the ADB connection and try again.";
     require(CreatePipe(&in.h,&out.h,&sa,65536)&&SetHandleInformation(in.h,HANDLE_FLAG_INHERIT,0),failure);
-    devnull.h=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
+    if(input.empty())devnull.h=CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&sa,OPEN_EXISTING,0,nullptr);
+    else{
+        Handle writer;DWORD written=0;
+        require(input.size()<256&&CreatePipe(&devnull.h,&writer.h,&sa,4096)&&
+            WriteFile(writer.h,input.data(),(DWORD)input.size(),&written,nullptr)&&written==input.size(),failure);
+    }
     require(devnull.h!=INVALID_HANDLE_VALUE,failure);
     STARTUPINFOW si{};si.cb=sizeof si;si.dwFlags=STARTF_USESTDHANDLES;
     si.hStdInput=devnull.h;si.hStdOutput=si.hStdError=out.h;
@@ -86,7 +113,8 @@ string runAdb(const wstring& path,const wstring& args,const std::atomic<bool>& c
     auto cmd=L"\""+path+L"\" "+args;
     require(CreateProcessW(path.c_str(),cmd.data(),nullptr,nullptr,TRUE,CREATE_NO_WINDOW,nullptr,
         path.substr(0,path.find_last_of(L'\\')).c_str(),&si,&pi)!=FALSE,failure);
-    process.h=pi.hProcess;thread.h=pi.hThread;out.close();
+    process.h=pi.hProcess;thread.h=pi.hThread;out.close();devnull.close();
+    guard.unlock();
     auto deadline=GetTickCount64()+limit;
     string data;
     for(;;){
@@ -460,7 +488,7 @@ INT_PTR CALLBACK procedure(HWND h,UINT msg,WPARAM w,LPARAM l){
         d=reinterpret_cast<Dialog*>(l);SetWindowLongPtr(h,DWLP_USER,l);
         SendDlgItemMessage(h,SETUP_TITLE,WM_SETFONT,(WPARAM)heading,0);
         BOOL enabled=dark;DwmSetWindowAttribute(h,20,&enabled,sizeof enabled);
-        SetTimer(h,1,100,nullptr);d->start(h);return TRUE;
+        desktop::attach(h);        SetTimer(h,1,100,nullptr);d->start(h);return TRUE;
     }
     if(!d)return FALSE;
     if(msg==WM_CTLCOLORDLG)return (INT_PTR)background;

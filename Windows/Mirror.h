@@ -9,6 +9,7 @@
 #pragma comment(lib,"wlanapi")
 #pragma comment(lib,"windowscodecs")
 
+namespace pairing { bool open(HWND); }
 namespace mirror {
 using namespace setup;
 using std::to_wstring;
@@ -176,10 +177,24 @@ Size crop(const Frame& a,const Frame& b,int naturalWidth,int naturalHeight){
 }
 struct Settings{
     int mode=0,angle=0,limit=0,fps=0,width=0,height=0,top=0,bottom=0;
-    bool launch=false,audio=false,view=false,darkScreen=false,fit=false,trim=false,full=false,borderless=false,request=false;
+    bool audio=false,view=false,darkScreen=false,fit=false,trim=false,full=false,borderless=false,request=false;
     Phone phone;
     wstring endpoint,profile,record;
 };
+// Mirroring must never run adb connect, change transport, or request a hotspot.
+Phone existing(const vector<Phone>& rows,const Phone& selected,const wstring& address){
+    if(!selected.id.empty()){
+        for(auto& p:rows)if(p.id==selected.id&&p.serial==selected.serial)return p;
+        throw Stop{L"The selected phone disconnected. Refresh devices or connect ADB first."};
+    }
+    if(!address.empty()){
+        for(auto& p:rows)if(p.serial==address)return p;
+        throw Stop{L"This address is not connected. Connect ADB first or choose a connected phone."};
+    }
+    require(!rows.empty(),L"No authorized phone. Connect ADB first and approve debugging on the phone.");
+    require(rows.size()==1,L"Choose the phone to mirror from the connected devices.");
+    return rows.front();
+}
 struct LiveMirror{
     HANDLE process=nullptr;Settings options;Phone target;
     bool active()const{return process&&WaitForSingleObject(process,0)==WAIT_TIMEOUT;}
@@ -405,7 +420,7 @@ struct Operation {
         CloseHandle(pi.hThread);
         live.replace(pi.hProcess);live.options=s;live.target=p;
         require(WaitForSingleObject(live.process,1100)==WAIT_TIMEOUT,L"scrcpy exited during startup. Check the phone and mirror options.");
-        out.status=(recheck?L"Reopened the mirror on the existing ADB connection.":L"ADB connected and scrcpy started.")+out.extra;
+        out.status=(recheck?L"Reopened the mirror on the existing ADB connection.":L"Mirror started on the existing ADB connection.")+out.extra;
     }
     Reply run(int action){
         try{
@@ -421,8 +436,19 @@ struct Operation {
                 scan();
                 out.target=resolve();
                 out.status=L"Connected to "+out.target.label+L".";
-                if(s.launch)launch(out.target,false);
+                if(std::none_of(out.rows.begin(),out.rows.end(),[&](auto& row){return row.id==out.target.id;}))
+                    out.rows.push_back(out.target);
                 if(validAddress(out.target.serial))write(L"Last address",out.target.serial);
+            }else if(action==M_START){
+                out.target=verified(existing(phones(call(L"devices -l")),s.phone,s.endpoint));
+                launch(out.target,false);
+            }else if(action==M_STOP){
+                if(live.active()){
+                    EnumWindows(closeOwnMirror,GetProcessId(live.process));
+                    require(WaitForSingleObject(live.process,5000)==WAIT_OBJECT_0,L"Close the scrcpy window to stop mirroring.");
+                }
+                live.replace(nullptr);
+                out.status=L"Mirror stopped. The ADB connection is unchanged.";
             }else if(action==M_RECHECK){
                 s=live.options;s.trim=true;s.top=s.bottom=0;
                 out.target=verified(live.target);launch(out.target,true);
@@ -456,10 +482,10 @@ struct Panel {
     Phone selected()const{auto i=index(M_DEVICE);return i>0&&(size_t)i<=rows.size()?rows[i-1]:Phone{};}
     void status(const wstring& msg){last=msg;text(M_STATUS,msg);}
     void refresh(){
-        int mode=index(M_MODE);bool options=checked(M_LAUNCH);
-        bool custom=options&&!checked(M_FULL)&&!checked(M_FIT);
+        int mode=index(M_MODE);
+        bool custom=!checked(M_FULL)&&!checked(M_FIT);
         for(int id=M_MODE;id<=M_KEYS;id++)enable(id,!busy);
-        enable(M_GO,!busy);enable(M_LOG,!busy);
+        enable(M_START,!busy);enable(M_GO,!busy);enable(M_LOG,!busy);enable(M_PAIR,!busy);
         if(busy){enable(M_BRIDGE,false);return;}
         Phone p=selected();
         enable(M_DROP,p.wireless&&validAddress(p.serial));
@@ -468,13 +494,12 @@ struct Panel {
         enable(M_PROFILE,mode==0||mode==3);
         enable(M_BRIDGE,mode==0||mode==3);
         enable(M_ADDRESS,mode!=1&&p.id.empty());
-        for(int id=M_AUDIO;id<=M_BROWSE;id++)enable(id,options);
         enable(M_WIDTH,custom);enable(M_HEIGHT,custom);
-        enable(M_FIT,options&&!checked(M_FULL));
+        enable(M_FIT,!checked(M_FULL));
         enable(M_BORDER,custom);
-        enable(M_TOP,options&&!checked(M_CROP));enable(M_BOTTOM,options&&!checked(M_CROP));
+        enable(M_TOP,!checked(M_CROP));enable(M_BOTTOM,!checked(M_CROP));
         enable(M_RECHECK,live.active()&&live.options.record.empty());
-        text(M_GO,options?L"Connect and mirror":L"Connect ADB");
+        text(M_START,live.active()?L"Stop mirror":L"Start mirror");
     }
     int number(int id){
         auto value=field(id);if(value.empty())return 0;
@@ -482,7 +507,7 @@ struct Panel {
         return _wtoi(value.c_str());
     }
     void remember(){
-        for(auto id:{M_LAUNCH,M_AUDIO,M_VIEW,M_DARK,M_FIT,M_CROP,M_FULL,M_BORDER,M_PRIVACY,M_BRIDGE})
+        for(auto id:{M_AUDIO,M_VIEW,M_DARK,M_FIT,M_CROP,M_FULL,M_BORDER,M_PRIVACY,M_BRIDGE})
             write(to_wstring(id),checked(id)?L"1":L"0");
         for(int id=M_MAX;id<=M_BOTTOM;++id)write(to_wstring(id),field(id));
         write(L"Mode",to_wstring(index(M_MODE)));write(L"Rotation",to_wstring(index(M_ANGLE)));
@@ -497,7 +522,7 @@ struct Panel {
         pick(M_MODE,std::clamp(_wtoi(read(L"Mode").c_str()),0,3));
         pick(M_ANGLE,std::clamp(_wtoi(read(L"Rotation").c_str()),0,3));
         for(int i=M_MAX;i<=M_BOTTOM;++i){SendDlgItemMessage(h,i,EM_SETLIMITTEXT,5,0);text(i,read(to_wstring(i)));}
-        for(auto id:{M_LAUNCH,M_AUDIO,M_VIEW,M_DARK,M_FIT,M_CROP,M_FULL,M_BORDER,M_PRIVACY,M_BRIDGE}){
+        for(auto id:{M_AUDIO,M_VIEW,M_DARK,M_FIT,M_CROP,M_FULL,M_BORDER,M_PRIVACY,M_BRIDGE}){
             auto option=read(to_wstring(id));
             flag(id,option.empty()?id==M_PRIVACY:option==L"1");
         }
@@ -515,16 +540,18 @@ struct Panel {
             s.profile=index(M_PROFILE)>0?field(M_PROFILE):L"";
             if(s.phone.id.empty()&&s.mode!=1)s.endpoint=field(M_ADDRESS);
             require(s.endpoint.empty()||validAddress(s.endpoint),L"Enter an IP address and port or clear the address for automatic selection.");
-            s.request=checked(M_BRIDGE);s.launch=checked(M_LAUNCH);
-            if(s.launch){
-                s.angle=90*index(M_ANGLE);s.audio=checked(M_AUDIO);s.view=checked(M_VIEW);s.darkScreen=checked(M_DARK);
-                s.trim=checked(M_CROP);s.full=checked(M_FULL);s.fit=checked(M_FIT)&&!s.full;s.borderless=checked(M_BORDER)&&!s.full;
-                s.limit=number(M_MAX);s.fps=number(M_FPS);s.record=field(M_RECORD);
-                if(!s.fit&&!s.full){s.width=number(M_WIDTH);s.height=number(M_HEIGHT);}
-                if(!s.trim){s.top=number(M_TOP);s.bottom=number(M_BOTTOM);}
-                require(!s.view||!s.darkScreen,L"Screen off requires control. Clear View only or Phone screen off.");
-                require(!live.active(),L"A mirror is already running. Use Recheck crop or close the mirror before launching another.");
-            }
+            s.request=checked(M_BRIDGE);
+            remember();
+        }
+        if(action==M_START){
+            if(s.phone.id.empty()&&s.mode!=1)s.endpoint=field(M_ADDRESS);
+            s.angle=90*index(M_ANGLE);s.audio=checked(M_AUDIO);s.view=checked(M_VIEW);s.darkScreen=checked(M_DARK);
+            s.trim=checked(M_CROP);s.full=checked(M_FULL);s.fit=checked(M_FIT)&&!s.full;s.borderless=checked(M_BORDER)&&!s.full;
+            s.limit=number(M_MAX);s.fps=number(M_FPS);s.record=field(M_RECORD);
+            if(!s.fit&&!s.full){s.width=number(M_WIDTH);s.height=number(M_HEIGHT);}
+            if(!s.trim){s.top=number(M_TOP);s.bottom=number(M_BOTTOM);}
+            require(!s.view||!s.darkScreen,L"Screen off requires control. Clear View only or Phone screen off.");
+            require(!live.active(),L"A mirror is already running.");
             remember();
         }
         if(action==M_DROP||action==M_USB||action==M_TCP){
@@ -536,7 +563,7 @@ struct Panel {
             if(MessageBoxW(h,question.c_str(),L"Confirm ADB change",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)return;
         }
         task=action;started=GetTickCount64();busy=true;cancel=false;refresh();
-        status(action==M_SCAN?L"Reading ADB devices, addresses and saved Wi-Fi profiles…":action==M_RECHECK?L"Checking video borders without reconnecting ADB…":L"Working… Check the phone if Android requests authorization.");
+        status(action==M_START?L"Starting scrcpy on an existing ADB connection…":action==M_STOP?L"Closing the mirror…":action==M_SCAN?L"Reading ADB devices, addresses and saved Wi-Fi profiles…":action==M_RECHECK?L"Checking video borders without reconnecting ADB…":L"Working… Check the phone if Android requests authorization.");
         job=std::async(std::launch::async,[this,s,action]{return Operation{s,cancel,{}, {}}.run(action);});
     }
     void saveFile(bool log){
@@ -561,7 +588,10 @@ struct Panel {
     }
     void done(){
         if(!busy){
-            if(!live.active())enable(M_RECHECK,false);
+            if(!live.active()){
+                enable(M_RECHECK,false);
+                if(field(M_START)!=L"Start mirror")text(M_START,L"Start mirror");
+            }
             if(closing){EndDialog(h,0);return;}
             return;
         }
@@ -569,7 +599,7 @@ struct Panel {
         auto r=job.get();busy=false;
         if(closing){EndDialog(h,0);return;}
         if(r.scanned){
-            auto previous=selected();auto address=field(M_ADDRESS);
+            auto previous=(task==M_GO&&r.success)?r.target:selected();auto address=field(M_ADDRESS);
             auto saved=index(M_PROFILE)>=0?(index(M_PROFILE)>0?field(M_PROFILE):L""):read(L"WiFi");
             for(int id:{M_DEVICE,M_ADDRESS,M_PROFILE})SendDlgItemMessage(h,id,CB_RESETCONTENT,0,0);
             add(M_DEVICE,L"Automatic selection");
@@ -593,7 +623,7 @@ struct Panel {
             }
             pick(M_PROFILE,profile);
         }
-        const wchar_t* actionName=task==M_GO?L"Connect":task==M_RECHECK?L"Recheck crop":
+        const wchar_t* actionName=task==M_START?L"Start mirror":task==M_STOP?L"Stop mirror":task==M_GO?L"Connect":task==M_RECHECK?L"Recheck crop":
             task==M_SCAN?L"Refresh":task==M_DROP?L"Disconnect":task==M_USB?L"Stop port 5555":
             task==M_TCP?L"Enable port 5555":L"Shortcuts";
         notices.push_back(wstring(actionName)+L" / "+field(M_MODE)+L" / "+
@@ -615,12 +645,18 @@ struct Panel {
         }
         if(busy)return;
         switch(id){
+        case M_START:begin(live.active()?M_STOP:M_START);break;
         case M_SCAN:case M_GO:case M_KEYS:case M_RECHECK:case M_DROP:case M_USB:case M_TCP:
             begin(id);break;
         case M_LOG:case M_BROWSE:saveFile(id==M_LOG);break;
         case M_DARK:if(checked(id))flag(M_VIEW,false);break;
         case M_VIEW:if(checked(id))flag(M_DARK,false);break;
         case M_MODE:pick(M_DEVICE,0);break;
+        case M_PAIR:
+            if(pairing::open(h)){
+                pick(M_DEVICE,0);pick(M_MODE,2);text(M_ADDRESS,L"");begin(M_SCAN);
+            }
+            break;
         }
         if(!busy)refresh();
     }
@@ -631,7 +667,7 @@ INT_PTR CALLBACK mirrorDialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     try{
         if(msg==WM_INITDIALOG){
             panel=(Panel*)l;SetWindowLongPtr(h,DWLP_USER,l);panel->h=h;
-            SetTimer(h,1,130,nullptr);panel->init();return TRUE;
+            SetTimer(h,1,130,nullptr);panel->init();desktop::attach(h);return TRUE;
         }
         if(!panel)return FALSE;
         if(msg==WM_CTLCOLORDLG)return (INT_PTR)background;
