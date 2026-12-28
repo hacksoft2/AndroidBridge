@@ -1,0 +1,307 @@
+#pragma once
+#include <map>
+#include <future>
+
+namespace connectivity {
+using namespace setup;
+using mirror::Wifi;
+using mirror::read;
+using mirror::write;
+using Names=std::map<wstring,wstring>; // exact SSID -> Windows profile, empty if new
+constexpr UINT_PTR tickId=807;
+inline bool standalone=false;
+inline constexpr bool joinOnResponse(bool direct,bool disabled,LPARAM status){return direct&&!disabled&&(status=='O'||status=='M');}
+inline ULONGLONG confirmedUntil=0;
+inline Names before;
+inline wstring preferred(){return read(L"Hotspot choice");}
+inline bool manualOnly(){return preferred()==L"off";}
+inline wstring cachedName(){return read(L"Phone SSID");}
+inline wstring explicitProfile(){
+    auto choice=preferred();
+    return choice.find(L"profile:")==0?choice.substr(8):L"";
+}
+bool validName(const wstring& name){
+    if(name.empty()||name.size()>32||name==L"<unknown ssid>"||name==L"<redacted>")return false;
+    for(auto c:name)if(c<32||c==127||c==0xfffd)return false;
+    int bytes=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,name.c_str(),(int)name.size(),nullptr,0,nullptr,nullptr);
+    return bytes>0&&bytes<=32;
+}
+wstring phoneName(const wstring& id,const std::atomic<bool>& cancel){
+    require(!id.empty()&&id.find_first_not_of(L"0123456789")==wstring::npos,L"Choose an authorized phone.");
+    // Extract only the configured tethering SSID on Android, never the Wi-Fi dump or passphrase.
+    auto args=L"-t "+id+LR"( shell dumpsys wifi | sed -n 's/^[[:space:]]*WifiApConfigStore config: ssid = \"\([^\"]*\)\".*/\1/p')";
+    auto value=wide(runAdb(adbPath(),args,cancel,8500));
+    while(!value.empty()&&(value.back()==L'\n'||value.back()==L'\r'))value.pop_back();
+    require(validName(value),L"This phone did not expose its hotspot name. Choose a saved Wi-Fi profile or use automatic discovery.");
+    return value;
+}
+wstring singlePhoneName(const std::atomic<bool>& cancel){
+    auto rows=mirror::phones(wide(runAdb(adbPath(),L"devices -l",cancel,5000)));
+    require(rows.size()==1,L"Connect one authorized phone by USB or ADB, then select Read from phone.");
+    return phoneName(rows.front().id,cancel);
+}
+Names nearby(Wifi& wifi){
+    Names names;
+    for(auto id:wifi.adapters){
+        WLAN_AVAILABLE_NETWORK_LIST* list=nullptr;
+        if(WlanGetAvailableNetworkList(wifi.client,&id,0,nullptr,&list))continue;
+        for(DWORD i=0;i<list->dwNumberOfItems;++i){
+            const auto& entry=list->Network[i];
+            if(!entry.uNumberOfBssids||!entry.dot11Ssid.uSSIDLength||entry.dot11Ssid.uSSIDLength>32)continue;
+            auto ssid=wide(string((const char*)entry.dot11Ssid.ucSSID,entry.dot11Ssid.uSSIDLength));
+            if(!validName(ssid))continue;
+            auto& profile=names[ssid];
+            if(entry.strProfileName[0])profile=entry.strProfileName;
+        }
+        WlanFreeMemory(list);
+    }
+    return names;
+}
+wstring profileFor(const wstring& name,const Names& available,const Wifi& wifi){
+    auto it=available.find(name);
+    if(it!=available.end()&&!it->second.empty())return it->second;
+    for(auto& item:wifi.profiles)if(item.second==name)return name;
+    return {};
+}
+vector<wstring> candidates(const Names& previous,const Names& now){
+    vector<wstring> names;
+    for(auto& item:now)if(!previous.count(item.first))names.push_back(item.first);
+    return names;
+}
+struct Choice {
+    vector<wstring> names;
+    bool known=false;
+    int selected=-1;
+    static INT_PTR CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
+        auto c=(Choice*)GetWindowLongPtr(h,DWLP_USER);
+        if(msg==WM_INITDIALOG){
+            c=(Choice*)l;SetWindowLongPtr(h,DWLP_USER,l);
+            BOOL on=dark;DwmSetWindowAttribute(h,20,&on,sizeof on);
+            SetDlgItemTextW(h,NET_INFO,c->known?
+                L"Your phone supplied this hotspot name. Windows needs a saved network before it can join automatically.":
+                L"These Wi-Fi names appeared after the request. Select your phone’s hotspot. A new network alone does not establish its identity.");
+            for(auto& name:c->names)SendDlgItemMessage(h,NET_CHOICE,CB_ADDSTRING,0,(LPARAM)name.c_str());
+            if(c->names.size()==1)SendDlgItemMessage(h,NET_CHOICE,CB_SETCURSEL,0,0);
+            EnableWindow(GetDlgItem(h,NET_OPEN),c->names.size()==1);
+            desktop::attach(h);return TRUE;
+        }
+        if(msg==WM_CTLCOLORDLG)return (INT_PTR)background;
+        if(msg==WM_CTLCOLORSTATIC){
+            auto dc=(HDC)w;SetBkMode(dc,TRANSPARENT);SetTextColor(dc,dark?RGB(234,243,251):RGB(17,45,63));
+            return (INT_PTR)background;
+        }
+        if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(w)==IDCANCEL)){EndDialog(h,0);return TRUE;}
+        if(msg==WM_COMMAND&&LOWORD(w)==NET_CHOICE&&HIWORD(w)==CBN_SELCHANGE)EnableWindow(GetDlgItem(h,NET_OPEN),TRUE);
+        if(msg==WM_COMMAND&&LOWORD(w)==NET_OPEN){
+            c->selected=(int)SendDlgItemMessage(h,NET_CHOICE,CB_GETCURSEL,0,0);
+            if(c->selected>=0)EndDialog(h,1);
+            return TRUE;
+        }
+        return FALSE;
+    }
+};
+struct Outcome {
+    wstring message;
+    vector<wstring> choices;
+    bool known=false;
+};
+void rememberJoined(const wstring& profile){
+    if(!profile.empty()&&read(L"WiFi").empty()&&read(L"Profile selected")!=L"none")write(L"WiFi",profile);
+}
+inline std::future<Outcome> joinJob;
+inline UINT joinGeneration=0;
+Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},bool windowsPrompt=false){
+    try{
+        auto network=chosen;
+        auto profile=explicitProfile();
+        if(network.empty()&&profile.empty()){
+            network=cachedName();
+            // An authorized, single phone can supply the current SSID even after a rename.
+            if(adbActive&&network.empty()&&read(L"WiFi").empty()){
+                try{
+                    auto detected=singlePhoneName(cancelJoin);
+                    if(!cancelJoin){network=detected;write(L"Phone SSID",network);}
+                }catch(const Stop&){}
+            }
+            if(network.empty())profile=read(L"WiFi");
+        }
+        Wifi wifi;
+        require(!wifi.adapters.empty(),L"No Windows Wi-Fi adapter is available. Turn on the PC’s Wi-Fi and retry.");
+        auto visible=nearby(wifi);
+        if(!network.empty())profile=profileFor(network,visible,wifi);
+        if(profile.empty()&&network.empty()){
+            for(auto id:wifi.adapters)WlanScan(wifi.client,&id,nullptr,nullptr,nullptr);
+            for(int tries=0;tries<16&&!cancelJoin;++tries){
+                Sleep(450);
+                visible=nearby(wifi);
+                if(tries>=5&&!candidates(previous,visible).empty())break;
+            }
+            auto found=candidates(previous,visible);
+            if(!found.empty())return {L"Confirm your phone’s Wi-Fi name.",found,false};
+            return {L"No new Wi-Fi network detected. Open Settings to read the name over USB or choose your saved hotspot profile."};
+        }
+        if(profile.empty()&&!windowsPrompt){
+            if(!chosen.empty()){
+                if((INT_PTR)ShellExecuteW(window,L"open",L"ms-availablenetworks:",nullptr,nullptr,SW_SHOWNORMAL)<=32)
+                    ShellExecuteW(window,L"open",L"ms-settings:network-wifi",nullptr,nullptr,SW_SHOWNORMAL);
+                windowsPrompt=true;
+            }else return {L"Windows needs the hotspot password once.",{network},true};
+        }
+        if(windowsPrompt){
+            for(int i=0;i<150&&!cancelJoin;++i){
+                Wifi updated;
+                auto actual=profileFor(network,nearby(updated),updated);
+                for(auto id:updated.adapters)if(!actual.empty()&&!updated.gateway(id,actual).empty()){
+                    rememberJoined(actual);
+                    return {L"Wi-Fi connected to "+actual+L". Windows has the saved profile."};
+                }
+                Sleep(600);
+            }
+            return {L"Could not confirm the first connection. Join the phone’s network in Windows Wi-Fi, then retry."};
+        }
+        if(!confirmed){
+            bool seen=false;
+            for(auto& item:visible)if(item.second==profile||item.first==profile)seen=true;
+            for(auto id:wifi.adapters)if(wifi.connected(id)==profile)seen=true;
+            if(!seen)return {L"Phone did not confirm sharing. Check the hotspot or the Samsung routine."};
+        }
+        if(cancelJoin)return {};
+        wifi.join(profile,false,cancelJoin);
+        rememberJoined(profile);
+        return {L"Wi-Fi connected to "+profile+L". The hotspot gateway is ready."};
+    }catch(const Stop& e){return {e.why};}
+    catch(...){return {L"Windows could not connect to the hotspot. Check Settings and Wi-Fi access."};}
+}
+
+// Ask the already-running local SDK server for its transport list. A status
+// refresh must not start a server, launch an ADB console, or attach a phone.
+bool authorized(const string& reply){
+    std::istringstream lines(reply);string line;
+    while(std::getline(lines,line)){
+        std::istringstream item(line);string serial,status;
+        if(item>>serial>>status&&status=="device"&&serial.find("emulator-")!=0)return true;
+    }
+    return false;
+}
+bool probeAdb(){
+    struct Socket {SOCKET s;~Socket(){if(s!=INVALID_SOCKET)closesocket(s);}} local{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
+    SOCKET s=local.s;if(s==INVALID_SOCKET)return false;
+    sockaddr_in dest{};dest.sin_family=AF_INET;dest.sin_port=htons(5037);dest.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    u_long async=1;if(ioctlsocket(s,FIONBIO,&async))return false;
+    if(connect(s,(sockaddr*)&dest,sizeof dest)!=0){
+        if(WSAGetLastError()!=WSAEWOULDBLOCK)return false;
+        fd_set ready,err;FD_ZERO(&ready);FD_ZERO(&err);FD_SET(s,&ready);FD_SET(s,&err);
+        timeval wait{0,350000};
+        if(select(0,nullptr,&ready,&err,&wait)<=0||FD_ISSET(s,&err))return false;
+    }
+    async=0;if(ioctlsocket(s,FIONBIO,&async))return false;
+    DWORD timeout=500;
+    if(setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,(char*)&timeout,sizeof timeout))return false;
+    constexpr char request[]="000chost:devices";
+    if(send(s,request,sizeof(request)-1,0)!=sizeof(request)-1)return false;
+    auto receive=[&](char* buffer,int count){
+        auto until=GetTickCount64()+950;
+        while(count>0&&GetTickCount64()<until){
+            int n=recv(s,buffer,count,0);if(n<=0)return false;
+            count-=n;buffer+=n;
+        }
+        return count==0;
+    };
+    char header[9]{};
+    if(!receive(header,8)||memcmp(header,"OKAY",4)||strspn(header+4,"0123456789abcdefABCDEF")!=4)return false;
+    int length=(int)strtoul(header+4,nullptr,16);
+    string response(length,0);
+    return length>0&&receive(response.data(),length)&&authorized(response);
+}
+struct Snapshot {bool adb=false,joined=false,visible=false;};
+Snapshot inspect(){
+    Snapshot snapshot;
+    try{
+        snapshot.adb=probeAdb();
+        auto name=cachedName(),profile=explicitProfile();
+        const bool automatic=profile.empty();
+        Wifi wifi;auto list=nearby(wifi);
+        if(profile.empty())profile=name.empty()?read(L"WiFi"):profileFor(name,list,wifi);
+        for(auto& pair:list)if((!profile.empty()&&pair.second==profile)||
+            (automatic&&!name.empty()&&name==pair.first))snapshot.visible=true;
+        if(!profile.empty())for(auto id:wifi.adapters)if(wifi.connected(id)==profile)snapshot.joined=true;
+    }catch(...){}
+    return snapshot;
+}
+inline std::future<Snapshot> probe;
+inline ULONGLONG nextProbe=0;
+void begin(){
+    standalone=true;
+    before.clear();
+    if(!manualOnly()&&explicitProfile().empty()&&read(L"WiFi").empty()&&cachedName().empty()){
+        Wifi wifi;before=nearby(wifi);
+    }
+    sendHotspot=true;
+    button(HOTSPOT,false);
+    detail(L"Waiting for your phone to turn on the hotspot…");
+}
+void launch(bool confirmed,const wstring& chosen={},bool windowsPrompt=false){
+    joiningHotspot=true;cancelJoin=false;joinGeneration=generation;
+    button(HOTSPOT,false);
+    detail(windowsPrompt?L"Choose the phone’s network in Windows Wi-Fi. Waiting for the connection…":
+        L"Checking the phone’s hotspot and connecting Windows Wi-Fi…");
+    try{
+        joinJob=std::async(std::launch::async,[confirmed,names=before,chosen,windowsPrompt]{
+            return connectPC(confirmed,names,chosen,windowsPrompt);
+        });
+    }catch(...){joiningHotspot=false;button(HOTSPOT,state==Online);detail(L"Unable to start Wi-Fi connection.");}
+}
+void reply(LPARAM response){
+    bool mainRequest=standalone;standalone=false;
+    if(response=='O')confirmedUntil=GetTickCount64()+14000;
+    nextProbe=0;
+    if(joinOnResponse(mainRequest,manualOnly(),response)){
+        launch(response=='O');
+    }else{
+        button(HOTSPOT,state==Online&&!joiningHotspot);
+        detail(response=='R'?L"Please wait 10 seconds before requesting the hotspot again.":
+               response=='M'?L"Hotspot unconfirmed. Check the phone or the Samsung routine.":
+               mainRequest?L"Phone hotspot on. Automatic Wi-Fi joining is off in Settings.":
+                           L"Phone hotspot on. The ADB window is connecting Wi-Fi.");
+    }
+    if(mainRequest&&!IsWindowVisible(window))show();
+}
+void tick(){
+    using namespace std::chrono;
+    if(joinJob.valid()&&joinJob.wait_for(milliseconds(0))==std::future_status::ready){
+        auto result=joinJob.get();joiningHotspot=false;
+        button(HOTSPOT,state==Online);
+        if(generation==joinGeneration&&!cancelJoin){
+            detail(result.message.c_str());
+            if(!result.choices.empty()){
+                Choice choice{std::move(result.choices),result.known};
+                if(DialogBoxParamW(GetModuleHandle(nullptr),MAKEINTRESOURCEW(IDD_NETWORK),window,Choice::proc,(LPARAM)&choice)==1){
+                    auto name=choice.names.at(choice.selected);
+                    write(L"Phone SSID",name);
+                    if(choice.known){
+                        if((INT_PTR)ShellExecuteW(window,L"open",L"ms-availablenetworks:",nullptr,nullptr,SW_SHOWNORMAL)<=32)
+                            ShellExecuteW(window,L"open",L"ms-settings:network-wifi",nullptr,nullptr,SW_SHOWNORMAL);
+                    }
+                    launch(true,name,choice.known);
+                }else detail(L"Wi-Fi connection canceled. The phone hotspot may still be on.");
+            }
+            nextProbe=0;
+        }
+    }
+    if(probe.valid()&&probe.wait_for(milliseconds(0))==std::future_status::ready){
+        auto observation=probe.get();
+        bool detected=observation.joined||observation.visible||GetTickCount64()<confirmedUntil;
+        if(adbActive!=observation.adb||hotspotActive!=detected||joinedWifi!=observation.joined){
+            adbActive=observation.adb;hotspotActive=detected;joinedWifi=observation.joined;
+            iconUpdate();
+        }
+    }
+    if(!probe.valid()&&GetTickCount64()>=nextProbe){
+        nextProbe=GetTickCount64()+3500;
+        try{probe=std::async(std::launch::async,inspect);}catch(...){}
+    }
+}
+void cancel(){
+    cancelJoin=true;standalone=false;confirmedUntil=0;nextProbe=0;
+}
+} // namespace connectivity

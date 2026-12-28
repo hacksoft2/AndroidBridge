@@ -6,8 +6,8 @@ BRIDGEICON ICON "bridge.ico"
 PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 1 VERSIONINFO
-FILEVERSION 1,2,0,0
-PRODUCTVERSION 1,2,0,0
+FILEVERSION 1,2,1,0
+PRODUCTVERSION 1,2,1,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -17,10 +17,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Bridge"
-            VALUE "FileVersion", "1.2.0"
+            VALUE "FileVersion", "1.2.1"
             VALUE "OriginalFilename", "HacksoftBridge.exe"
             VALUE "ProductName", "Hacksoft Bridge"
-            VALUE "ProductVersion", "1.2.0"
+            VALUE "ProductVersion", "1.2.1"
         END
     END
     BLOCK "VarFileInfo"
@@ -197,7 +197,18 @@ BEGIN
     DEFPUSHBUTTON "Install and open on phone",P_INSTALL,15,220,249,24
     PUSHBUTTON "Finish",P_DONE,271,220,147,24
 END
-IDD_FOLDERS DIALOGEX 0,0,409,224
+IDD_NETWORK DIALOGEX 0,0,363,160
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Connect to the phone hotspot"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "",NET_INFO,12,12,338,46,SS_NOPREFIX
+    COMBOBOX NET_CHOICE,12,62,338,96,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    LTEXT "Verify the name on your phone. For a new network, select it in Windows Wi-Fi and enter the password there.",-1,12,88,338,35
+    DEFPUSHBUTTON "Continue",NET_OPEN,12,127,210,22
+    PUSHBUTTON "Cancel",IDCANCEL,228,127,122,22
+END
+IDD_FOLDERS DIALOGEX 0,0,409,265
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Hacksoft Bridge settings"
 FONT 9, "Segoe UI"
@@ -210,10 +221,13 @@ BEGIN
     PUSHBUTTON "Browse…",FL_PICK_LOG,323,70,74,20
     AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,12,102,245,18
     PUSHBUTTON "Run setup wizard…",FL_SETUP,264,101,133,20
-    LTEXT "New files use these folders. A running log stays in its current file.",FL_STATUS,12,133,385,38,SS_NOPREFIX
-    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,188,120,22
-    DEFPUSHBUTTON "Save",FL_SAVE,196,188,96,22
-    PUSHBUTTON "Cancel",IDCANCEL,299,188,98,22
+    LTEXT "Wi-Fi after Request mobile hotspot",-1,12,127,358,14
+    COMBOBOX FL_WIFI,12,143,245,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Read from phone",FL_DETECT,264,142,133,20
+    LTEXT "Automatic uses the phone’s Wi-Fi name or the saved ADB hotspot profile. Joining a hotspot can switch Wi-Fi networks.",FL_STATUS,12,173,385,41,SS_NOPREFIX
+    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,229,120,22
+    DEFPUSHBUTTON "Save",FL_SAVE,196,229,96,22
+    PUSHBUTTON "Cancel",IDCANCEL,299,229,98,22
 END
 IDD_MAIN DIALOGEX 0,0,500,251
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
@@ -235,7 +249,8 @@ BEGIN
     PUSHBUTTON "Turn off",POWER,148,99,122,20
     LTEXT "Pairing code",TRUST,24,129,246,14
     LTEXT "—",CODE,24,144,246,23
-    LTEXT "",DETAILS,24,172,246,55
+    LTEXT "",DETAILS,24,170,246,42,SS_NOPREFIX
+    LTEXT "",CONNECTIVITY,24,214,246,16,SS_NOPREFIX
     GROUPBOX "Mobile hotspot",-1,291,47,195,68
     DEFPUSHBUTTON "Request mobile hotspot",HOTSPOT,301,60,175,21
     PUSHBUTTON "Set up automatic hotspot",SETUP_AUTO,301,86,175,21

@@ -64,7 +64,35 @@ void setupWizardTests(){
     }catch(...){RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());throw;}
     RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());
 }
+void connectionTests(){
+    check(connectivityIndex(false,false)==0&&connectivityIndex(true,false)==1);
+    check(connectivityIndex(false,true)==2&&connectivityIndex(true,true)==3);
+    check(connectivity::authorized("one\tdevice\n"));
+    check(!connectivity::authorized("one\tunauthorized\ntwo\toffline\nemulator-5554\tdevice\n"));
+    check(connectivity::validName(L"Phone Wi-Fi"));
+    check(!connectivity::validName(L"A\nB")&&!connectivity::validName(wstring(33,L'Z')));
+    connectivity::Names prior{{L"Old",L"Saved"}},now{{L"New",L""},{L"Old",L"Saved"}};
+    auto names=connectivity::candidates(prior,now);
+    check(names.size()==1&&names[0]==L"New");
+    now[L"More"]=L"";
+    check(connectivity::candidates(prior,now).size()==2);
+    check(connectivity::joinOnResponse(true,false,'O'));
+    check(!connectivity::joinOnResponse(true,false,'R'));
+    check(!connectivity::joinOnResponse(false,false,'O'));
+    check(!connectivity::joinOnResponse(true,true,'O'));
+    // No adapter changes. Simulate unavailable Wi-Fi, a retry, and delayed DHCP.
+    std::atomic<bool> cancel{false};int tick=0,requests=0;
+    auto gateway=[&]()->wstring{return tick>=34?L"192.0.2.1":L"";};
+    auto result=mirror::awaitNetwork(false,cancel,[&]{return tick>=18;},gateway,[&]{++requests;},[&]{++tick;});
+    check(result==L"192.0.2.1"&&requests==2&&tick==34);
+    result=mirror::awaitNetwork(false,cancel,[]{return true;},gateway,[&]{++requests;},[&]{++tick;});
+    check(requests==2&&tick==34);
+    tick=0;requests=0;
+    result=mirror::awaitNetwork(false,cancel,[]{return false;},gateway,[&]{++requests;},[&]{cancel=true;});
+    check(result.empty()&&requests==1);
+}
 void automationTests(){
+    connectionTests();
     setupWizardTests();
     for(auto dpi:{96,120,144,192,240,288})for(auto screen:{SIZE{800,600},SIZE{1280,720},SIZE{1920,1080},SIZE{1080,1920},SIZE{3840,2160}}){
         auto frame=desktop::fit(1216,735,screen.cx-50,screen.cy-105,120,dpi);

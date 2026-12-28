@@ -123,6 +123,11 @@ struct PhoneSetup:Panel{
             result=install(target,apk.path,[&](const auto& args){
                 return tidy(wide(runAdb(adb,args,cancel,args.find(L" install ")!=wstring::npos?180000:12000,true)));
             });
+            try{
+                auto network=connectivity::phoneName(target.id,cancel);
+                mirror::write(L"Phone SSID",network);
+                result+=L" Saved the hotspot name for Wi-Fi.";
+            }catch(const Stop&){}
         });
         controls();
     }

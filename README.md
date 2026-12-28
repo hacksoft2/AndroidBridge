@@ -10,7 +10,7 @@ The Windows app runs from a single executable. The Android app has a Quick Setti
 >
 > On a compatible Samsung Galaxy, [set up one automatic routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) so the phone can turn on its hotspot without a tap for each request. The Android 1.0.1 source build checks Wi-Fi tethering before reporting success. The original 1.0.0 preview can still ask for a tap even if Samsung ran the routine.
 >
-> On phones without a matching routine or direct tethering permission, you may need to turn the hotspot on manually. A green tray icon confirms the Bluetooth connection. Check Wi-Fi separately. The original preview download only sends the Bluetooth request.
+> On phones without a matching routine or direct tethering permission, you may need to turn the hotspot on manually. The main window shows Bluetooth status. The current tray icon combines hotspot detection with authorized ADB status. The original preview download only sends the Bluetooth request.
 
 ## Windows tools in the source build
 
@@ -22,7 +22,7 @@ Use **Movie viewing** to trim black bars and fit the picture to the desktop. See
 
 ### Windows installer and first launch
 
-The source build creates `HacksoftBridge-Setup-1.2.0-x64.exe`. The installer includes Android app 1.0.1 and runs for the current Windows account. The original preview links below point to older portable files. On first launch, **Start with Windows** is optional and off by default. Use **Next** to set up the phone over USB. See [Install the apps](docs/MANUAL.md#install-the-apps).
+The source build creates `HacksoftBridge-Setup-1.2.1-x64.exe`. The installer includes Android app 1.0.1 and runs for the current Windows account. The original preview links below point to older portable files. On first launch, **Start with Windows** is optional and off by default. Use **Next** to set up the phone over USB. See [Install the apps](docs/MANUAL.md#install-the-apps).
 
 ## Get started
 
@@ -36,7 +36,7 @@ These are preview builds. The EXE has no Windows publisher signature. The APK us
 1. Pair the PC and phone in Bluetooth settings. Open Hacksoft Bridge on both devices.
 2. On Android, allow **Nearby devices** and notifications. Tap **Pair a computer** and choose your PC.
 3. Within 90 seconds, select the phone in the Windows app and click **Pair**. Compare all three groups of characters. Approve on the phone only if they match.
-4. When the tray icon turns green, click **Request mobile hotspot**. Check the reply. Connect to the phone’s network from Windows Wi-Fi settings if necessary.
+4. When the main window shows **Connected**, click **Request mobile hotspot**. The source build joins the saved Wi-Fi network. To learn the phone’s network name, use **Settings → Read from phone** with one authorized phone. On a new PC, enter the hotspot password in Windows Wi-Fi the first time. See the [tray color guide](docs/MANUAL.md#windows-tray).
 
 For quick access, tap **Add bridge tile** in the Android app. After pairing, tap the tile to turn the listener on or off. Hold it to open settings. Turning off the bridge leaves the hotspot unchanged.
 
@@ -101,7 +101,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.2.0-x64.exe`. The installer requires a signed 1.0.1 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.2.1-x64.exe`. The installer requires a signed 1.0.1 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ## Run the tests
 

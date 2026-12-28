@@ -43,7 +43,12 @@ constexpr COLORREF colors[]={RGB(107,124,137), RGB(211,122,10), RGB(49,112,199),
 static HWND window;
 static NOTIFYICONDATAW tray{};
 static UINT restartMessage;
-static HICON icons[4];
+static HICON icons[4],networkIcons[4];
+static bool hotspotActive=false,joinedWifi=false,joiningHotspot=false;
+static std::atomic<bool> adbActive{false},cancelJoin{false};
+constexpr int connectivityIndex(bool hotspot,bool adb){return (hotspot?1:0)|(adb?2:0);}
+constexpr COLORREF networkColors[]={RGB(106,119,135),RGB(24,131,236),RGB(163,92,238),RGB(0,172,104)};
+namespace connectivity { void cancel(); }
 static HFONT heading,fontCode;
 static HBRUSH background;
 static bool dark, trayLaunch=false, runSetup=false;
@@ -240,8 +245,13 @@ HICON drawIcon(COLORREF color){
 bool savingLog=false;
 void iconUpdate(bool add=false){
     tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
-    tray.uCallbackMessage=Tray;tray.hIcon=icons[state];
-    swprintf_s(tray.szTip,L"Hacksoft Bridge · %s%s",bridgeStateLabels[state],savingLog?L" · Saving Android log":L"");
+    tray.uCallbackMessage=Tray;tray.hIcon=networkIcons[connectivityIndex(hotspotActive,adbActive)];
+    auto wifiText=joinedWifi?L"Hotspot connected":hotspotActive?L"Hotspot detected":L"Hotspot not detected";
+    auto adbText=adbActive?L"ADB connected":L"ADB disconnected";
+    swprintf_s(tray.szTip,L"Hacksoft Bridge · Bluetooth: %s\n%s · %s%s",bridgeStateLabels[state],wifiText,adbText,savingLog?L"\nSaving Android log":L"");
+    wchar_t status[110]{};
+    swprintf_s(status,L"%s   ·   %s",wifiText,adbText);
+    SetDlgItemTextW(window,CONNECTIVITY,status);
     if(!Shell_NotifyIcon(add?NIM_ADD:NIM_MODIFY,&tray)&&!add)Shell_NotifyIcon(NIM_ADD,&tray);
     SendMessage(window,WM_SETICON,ICON_SMALL,(LPARAM)tray.hIcon);
 }
@@ -257,7 +267,7 @@ void apply(State next){
     button(SETUP_AUTO,next!=Pairing);
     button(DEV,!phone&&!active);button(RESCAN,!phone&&!active);
     button(PAIR,!phone&&!active&&!devices.empty());button(FORGETPC,phone!=0);
-    button(POWER,phone||active);button(HOTSPOT,next==Online);
+    button(POWER,phone||active);button(HOTSPOT,next==Online&&!joiningHotspot);
     InvalidateRect(GetDlgItem(window,MARK),nullptr,TRUE);
     iconUpdate();
 }
@@ -281,6 +291,7 @@ void listPhones(){
     SendMessage(box,CB_SETCURSEL,preferred,0);
 }
 void reset(){
+    connectivity::cancel();
     revision=++generation;sendHotspot=false;active=false;
 }
 void start(ULONGLONG addr,bool pairing){
@@ -332,6 +343,7 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 #include "Mirror.h"
+#include "Connectivity.h"
 #include "Startup.h"
 #include "ToolsUi.h"
 #include "Onboarding.h"
@@ -347,7 +359,8 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         SendDlgItemMessage(h,HEAD,WM_SETFONT,(WPARAM)heading,0);
         SendDlgItemMessage(h,CODE,WM_SETFONT,(WPARAM)fontCode,0);
         desktop::attach(h);
-        for(int i=0;i<4;i++)icons[i]=drawIcon(colors[i]);
+        for(int i=0;i<4;i++){icons[i]=drawIcon(colors[i]);networkIcons[i]=drawIcon(networkColors[i]);}
+        SetTimer(h,connectivity::tickId,250,nullptr);
         phone=get<ULONGLONG>(L"Phone",RRF_RT_REG_QWORD,0);
         listPhones();iconUpdate(true);
         if(phone&&get<DWORD>(L"On",RRF_RT_REG_DWORD,1))start(phone,false);
@@ -357,6 +370,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         }
         return TRUE;
     }
+    case WM_TIMER:if(w==connectivity::tickId){connectivity::tick();return TRUE;}break;
     case WM_SETTINGCHANGE:theme();return TRUE;
     case WM_CTLCOLORDLG:return (INT_PTR)background;
     case WM_CTLCOLORSTATIC:{
@@ -389,8 +403,9 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                 save(L"Phone",phone);save(L"On",DWORD(1));
             }
             apply(Online);
-            detail(L"Authenticated Bluetooth connection. You can request the hotspot even when Wi-Fi is off.");
+            detail(L"Bluetooth connected. Request mobile hotspot turns on sharing and joins the saved Wi-Fi network.");
         }else{
+            connectivity::standalone=false;
             apply(Waiting);
             detail(L"Waiting for a Bluetooth connection. Check the phone tile and keep Bluetooth on. Retrying every 10 seconds.");
         }
@@ -398,11 +413,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     case Result:
         if(w!=generation)return TRUE;
         if(l=='O'||l=='M'||l=='R'){
-            button(HOTSPOT,true);
-            detail(l=='O'?L"Android accepted the hotspot request. Check the Wi-Fi connection on your PC.":
-                   l=='M'?L"Hotspot unconfirmed. Check Wi-Fi. For a compatible Galaxy phone, click Set up automatic hotspot.":
-                   L"Please wait 10 seconds before requesting the hotspot again.");
-            if(!IsWindowVisible(h))show();
+            connectivity::reply(l);
         }else{
             reset();apply(Off);
             detail(l=='K'?L"Windows could not open the signing key. Check your Windows account or pair again.":
@@ -415,7 +426,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         return TRUE;
     case WM_APP+18:
         if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))) {
-            sendHotspot=true;button(HOTSPOT,false);
+            connectivity::standalone=false;sendHotspot=true;button(HOTSPOT,false);
             SetWindowLongPtrW(h,DWLP_MSGRESULT,1);
         }else SetWindowLongPtrW(h,DWLP_MSGRESULT,0);
         return TRUE;
@@ -452,10 +463,10 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             break;
         case HOTSPOT:
             if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))){
-                sendHotspot=true;button(HOTSPOT,false);detail(L"Waiting for a reply from your phone…");
+                connectivity::begin();
             }break;
         case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
-        case QUITAPP:logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(h);PostQuitMessage(0);break;
+        case QUITAPP:KillTimer(h,connectivity::tickId);logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(h);PostQuitMessage(0);break;
         }
         return TRUE;
     }

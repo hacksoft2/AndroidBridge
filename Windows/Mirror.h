@@ -44,15 +44,29 @@ vector<Phone> phones(const wstring& list){
     }
     return rows;
 }
+// Keep an association intact while Windows obtains an address. Retry only
+// when the selected network is still disconnected.
+template<class Joined,class Gateway,class Connect,class Wait>
+wstring awaitNetwork(bool requested,const std::atomic<bool>& cancel,Joined joined,Gateway gateway,Connect connect,Wait wait){
+    for(int i=0;i<72&&!cancel;++i){
+        auto address=gateway();
+        if(!address.empty())return address;
+        if(i%16==(requested?6:0)&&!joined()&&!cancel)connect();
+        wait();
+    }
+    return cancel?wstring{}:gateway();
+}
 struct Wifi{
     HANDLE client=nullptr;
     vector<std::pair<GUID,wstring>> profiles;
+    vector<GUID> adapters;
     Wifi(){
         DWORD version=0;if(WlanOpenHandle(2,nullptr,&version,&client)!=0)return;
         WLAN_INTERFACE_INFO_LIST* interfaces=nullptr;
         if(WlanEnumInterfaces(client,nullptr,&interfaces))return;
         for(DWORD i=0;i<interfaces->dwNumberOfItems;++i){
             auto id=interfaces->InterfaceInfo[i].InterfaceGuid;
+            adapters.push_back(id);
             WLAN_PROFILE_INFO_LIST* names=nullptr;
             if(WlanGetProfileList(client,&id,nullptr,&names))continue;
             for(DWORD j=0;j<names->dwNumberOfItems;++j)profiles.emplace_back(id,names->ProfileInfo[j].strProfileName);
@@ -61,11 +75,15 @@ struct Wifi{
         WlanFreeMemory(interfaces);
     }
     ~Wifi(){if(client)WlanCloseHandle(client,nullptr);}
-    wstring gateway(GUID id,const wstring& name){
+    wstring connected(GUID id){
         WLAN_CONNECTION_ATTRIBUTES* attr=nullptr;DWORD n=0;
         if(WlanQueryInterface(client,&id,wlan_intf_opcode_current_connection,nullptr,&n,(void**)&attr,nullptr))return {};
-        bool ok=attr->isState==wlan_interface_state_connected&&name==attr->strProfileName;
-        WlanFreeMemory(attr);if(!ok)return {};
+        wstring current=attr->isState==wlan_interface_state_connected?attr->strProfileName:L"";
+        WlanFreeMemory(attr);
+        return current;
+    }
+    wstring gateway(GUID id,const wstring& name){
+        if(connected(id)!=name)return {};
         ULONG size=32768;
         vector<BYTE> memory(size);
         for(int i=0;i<2;++i){
@@ -88,6 +106,8 @@ struct Wifi{
         auto match=std::find_if(profiles.begin(),profiles.end(),[&](auto& p){return name==p.second;});
         require(!name.empty()&&match!=profiles.end(),L"Select a saved Wi-Fi profile for your phone. If the list is empty, check Wi-Fi and Windows location access.");
         auto id=match->first;
+        for(const auto& entry:profiles)
+            if(entry.second==name&&connected(entry.first)==name){id=entry.first;break;}
         auto address=gateway(id,name);if(!address.empty())return address;
         if(request){
             DWORD_PTR result=0;
@@ -96,14 +116,11 @@ struct Wifi{
         }
         WLAN_CONNECTION_PARAMETERS params{};params.wlanConnectionMode=wlan_connection_mode_profile;
         params.strProfile=name.c_str();params.dot11BssType=dot11_BSS_type_infrastructure;
-        for(int i=0;i<72&&!cancel;++i){
-            if(i%16==(request?6:0)){
-                auto error=WlanConnect(client,&id,&params,nullptr);
-                require(error!=ERROR_ACCESS_DENIED,L"Windows did not allow the Wi-Fi request. Check location access or connect to the saved profile in Windows.");
-            }
-            Sleep(500);
-            address=gateway(id,name);if(!address.empty())return address;
-        }
+        address=awaitNetwork(request,cancel,[&]{return connected(id)==name;},[&]{return gateway(id,name);},[&]{
+            auto error=WlanConnect(client,&id,&params,nullptr);
+            require(error!=ERROR_ACCESS_DENIED,L"Windows did not allow the Wi-Fi request. Check location access or connect to the saved profile in Windows.");
+        },[]{Sleep(500);});
+        if(!address.empty())return address;
         throw Stop{L"Could not confirm the selected Wi-Fi profile and gateway. Check the profile, Windows location access and the phone hotspot."};
     }
 };

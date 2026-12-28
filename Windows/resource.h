@@ -52,6 +52,13 @@
 #define P_TITLE 596
 #define P_DONE 597
 #define W_LATER 598
+#define FL_WIFI 601
+#define FL_DETECT 602
+#define CONNECTIVITY 603
+#define IDD_NETWORK 604
+#define NET_CHOICE 605
+#define NET_OPEN 606
+#define NET_INFO 607
 #define IDD_LOGCAT 500
 #define LC_TITLE 501
 #define LC_DEVICE 502

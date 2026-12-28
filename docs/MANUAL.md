@@ -24,7 +24,7 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. On the PC, exit any running copy through its tray menu. Run `HacksoftBridge-Setup-1.2.0-x64.exe` and finish setup. It adds a Start menu shortcut and installs under `%LOCALAPPDATA%\Programs\Hacksoft Bridge`. The installer and Windows app are unsigned. The bundled Android app is signed with a test key.
+1. On the PC, exit any running copy through its tray menu. Run `HacksoftBridge-Setup-1.2.1-x64.exe` and finish setup. It adds a Start menu shortcut and installs under `%LOCALAPPDATA%\Programs\Hacksoft Bridge`. The installer and Windows app are unsigned. The bundled Android app is signed with a test key.
 2. Keep **Open Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
 4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.0.1 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
@@ -48,9 +48,9 @@ If the timer expires, start again at step 3. The verification code identifies th
 
 ## Check the connection
 
-The Windows tray icon turns green and the phone shows **Computer connected** after authentication. To test reconnection without interrupting your Internet connection, leave Wi-Fi and the hotspot unchanged.
+The main window shows **Connected** and the phone shows **Computer connected** after authentication. To test reconnection without interrupting your Internet connection, leave Wi-Fi and the hotspot unchanged.
 
-1. Tap the phone tile once to turn the bridge off. Windows should change from green to amber after it detects the disconnection.
+1. Tap the phone tile once to turn the bridge off. The main window should show **Waiting for phone** after it detects the disconnection.
 2. Tap the tile again. The phone should show **Listening** and then **Connected**.
 3. Leave the Windows app running. It waits about 10 seconds between connection attempts. Allow time for Bluetooth to reconnect.
 
@@ -65,7 +65,7 @@ Samsung Modes and Routines can respond to a notification from Hacksoft Bridge. S
 3. Open **Apps**. Select **Hacksoft Bridge** as the only app. Tap **Done**.
 4. Select **Notification with specific keyword**. Enter `Hotspot request approved` as one phrase, tap **+**, then tap **Done**. Confirm that both the app name and phrase appear under **If**. Do not use **Any notification**. The bridge also sends status messages.
 5. Under **Then**, select **Connections → Mobile Hotspot → On**. Save as **Hacksoft Bridge Hotspot**. Use **On** so repeated requests leave an active hotspot running.
-6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.1. Keep the phone tile on and wait for the green tray icon.
+6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.0.1. Keep the phone tile on and wait for **Connected** in the main window.
 
 When you can briefly interrupt Wi-Fi, turn off the hotspot, lock the phone and select **Request mobile hotspot** on the PC. Check the Wi-Fi network on the PC. If necessary, check **Routines → History** on the phone. The original 1.0.0 preview does not wait for Samsung to finish. Version 1.0.1 checks for a Wi-Fi tethering interface for up to about 11 seconds. A timeout means the app could not verify the result.
 
@@ -73,19 +73,12 @@ To stop automatic activation, disable or delete **Hacksoft Bridge Hotspot** in S
 
 ## Request the hotspot
 
-1. Check that the Windows icon is green. Right-click it and select **Request mobile hotspot**. The same command is available in the main window.
-2. Read the result on Windows.
+1. Wait for **Connected** under the Hacksoft Bridge heading. Choose **Request mobile hotspot** in the window or its tray menu. The signed Bluetooth command works without Wi-Fi or Phone Link.
+2. In **Settings**, the default **Automatic** option uses the phone’s saved network name or the hotspot profile from the ADB window. To override it, choose a saved Windows Wi-Fi profile. Select **Turn on phone hotspot only** to keep Windows on its current network.
+3. If you are setting up a new PC, use the USB installation wizard or connect one authorized phone and select **Settings → Read from phone → Save**. On supported phones, the app reads the configured hotspot name over ADB. Only the name is retained. Repeat this after renaming the hotspot. If the name is unavailable, Bridge can suggest networks that appeared after the request. Check the suggested name against the phone before connecting.
+4. The first time Windows joins a protected network, select the phone’s network in Windows Wi-Fi and enter its password. Windows stores the Wi-Fi profile. The Bluetooth device name can differ from the Wi-Fi name. On later requests Bridge uses the saved profile, retries the connection and checks for the gateway. The request leaves ADB and mirroring unchanged.
 
-| Result | What to do |
-| --- | --- |
-| Android accepted the request | Open the Windows Wi-Fi list and check for the phone’s network. |
-| Windows asks you to tap a notification | Check Wi-Fi and Samsung routine history first. If sharing is off, check the trigger filters and notification access. For manual operation, select **Open Mobile Hotspot** in the phone app. |
-| Windows asks you to wait | Wait at least 10 seconds between requests. |
-
-3. Select the phone’s Wi-Fi network if Windows has not joined it automatically. Enter the hotspot password in Windows if asked. The Wi-Fi network name can differ from the Bluetooth name.
-4. Check that Windows shows the expected Wi-Fi connection. When you finish sharing mobile data, turn off the hotspot in the phone’s settings.
-
-The bridge sends a request to start tethering. It cannot guarantee unattended activation. Use the Windows tools below to join a saved network and connect ADB from the source build.
+If Android cannot confirm sharing, check the phone or Samsung routine history. Allow at least 10 seconds between phone requests. Check Windows Wi-Fi, location access and the saved profile if discovery fails. Connecting can switch the active PC network and use mobile data. Turn off sharing on the phone when finished.
 
 ## Windows tools
 
@@ -168,12 +161,14 @@ Android chooses the tile colors. The phone shows a service notification while th
 
 ### Windows tray
 
-| Icon | Status | Action |
+| Tray color | Phone hotspot detected | Authorized ADB device connected |
 | --- | --- | --- |
-| Gray | Off | Pair a phone or select **Turn on bridge**. |
-| Blue | Verify pairing | Compare the codes on both screens. |
-| Amber | Waiting for phone | Check Bluetooth and the phone tile. |
-| Green | Connected | You can request the hotspot. |
+| Gray | No | No |
+| Blue | Yes | No |
+| Purple | No | Yes |
+| Green | Yes | Yes |
+
+Hover over the icon for Bluetooth, hotspot, ADB and logging status. **Hotspot detected** means the phone recently confirmed sharing or Windows sees the matching network. **Hotspot connected** means the PC has joined it. Discovery can lag, and a network name alone cannot establish phone identity. ADB status covers authorized physical devices on the local server at port 5037. Monitoring does not start the server. The main window shows the separate Bluetooth connection state.
 
 Click the tray icon to open the window. Right-click for commands. If you cannot see it, check the hidden icons under the taskbar arrow. Closing or minimizing the window keeps the app running. **Exit** closes it. When you next open it, the app remembers whether the bridge was enabled.
 
@@ -186,8 +181,8 @@ Turning off either bridge stops communication. Bluetooth and the mobile hotspot 
 | Phone or PC missing from a list | Verify system Bluetooth pairing. Click **Refresh** on Windows. Reopen **Pair a computer** on the phone. |
 | No matching codes | Cancel the attempt. Check the selected devices and start pairing on the phone first. Complete approval within 90 seconds. |
 | Tile opens the app | Complete pairing. Check Nearby devices permission and turn on Bluetooth. |
-| Amber icon stays on | Bring the devices closer. Check that the listener is on. Allow at least one retry. If the phone restarted, turn the tile on. |
-| Green icon but no Wi-Fi | Check the Windows reply and the phone’s hotspot switch. Green confirms only the Bluetooth link. |
+| Waiting for phone persists | Bring the devices closer. Check that the listener is on. Allow at least one retry. If the phone restarted, turn the tile on. |
+| Hotspot detected but no Wi-Fi connection | Verify the hotspot name under Settings. Join the network once in Windows Wi-Fi so Windows has the correct profile. |
 | No hotspot notification | Allow notifications for Hacksoft Bridge. Tap **Open Mobile Hotspot** or open the phone’s hotspot settings manually. |
 | Android blocks automatic activation | On compatible Galaxy phones, configure the routine above. Otherwise, check the manual switch and mobile plan. |
 | Approval missing or signing key unavailable | Check the Windows account. If necessary, remove access on both devices and pair again. |
