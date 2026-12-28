@@ -8,8 +8,8 @@ PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 #endif
 1 VERSIONINFO
-FILEVERSION 1,3,2,0
-PRODUCTVERSION 1,3,2,0
+FILEVERSION 1,4,0,0
+PRODUCTVERSION 1,4,0,0
 FILEOS 0x40004
 #ifdef HB_DLL
 FILETYPE 2
@@ -22,15 +22,15 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Hacksoft"
-            VALUE "FileDescription", "Hacksoft Bridge"
-            VALUE "FileVersion", "1.3.2"
+            VALUE "FileDescription", "Hacksoft Android Bridge"
+            VALUE "FileVersion", "1.4.0"
 #ifdef HB_DLL
             VALUE "OriginalFilename", "HacksoftBridge.Core.dll"
 #else
             VALUE "OriginalFilename", "HacksoftBridge.exe"
 #endif
-            VALUE "ProductName", "Hacksoft Bridge"
-            VALUE "ProductVersion", "1.3.2"
+            VALUE "ProductName", "Hacksoft Android Bridge"
+            VALUE "ProductVersion", "1.4.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -191,10 +191,10 @@ BEGIN
 END
 IDD_WELCOME DIALOGEX 0,0,403,309
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Set up Hacksoft Bridge"
+CAPTION "Set up Hacksoft Android Bridge"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT "Welcome to Hacksoft Bridge",W_TITLE,15,12,373,24
+    LTEXT "Welcome to Hacksoft Android Bridge",W_TITLE,15,12,373,24
     LTEXT "Choose how Bridge starts on this PC. You can change this later in Settings.",-1,16,41,371,20
     AUTOCHECKBOX "Start with Windows",W_STARTUP,16,62,365,18
     AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,28,82,360,17
@@ -212,13 +212,13 @@ BEGIN
 END
 IDD_PHONE DIALOGEX 0,0,432,259
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Install Hacksoft Bridge on Android"
+CAPTION "Install Hacksoft Android Bridge on Android"
 FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Install the Android app",P_TITLE,14,10,310,24
     PUSHBUTTON "ADB setup…",P_TOOLS,324,12,94,20
     LTEXT "1. Connect the phone with a USB data cable. Enable USB debugging in Developer options and approve this computer on the unlocked phone.",-1,15,43,401,31
-    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Bridge 1.0.3 on Android 16 or later with ARM64 support.",-1,15,77,401,32
+    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Android Bridge 1.0.4 on Android 16 or later with ARM64 support.",-1,15,77,401,32
     COMBOBOX P_DEVICES,15,114,300,97,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON "Refresh USB",P_REFRESH,321,113,97,19
     LTEXT "",P_STATE,15,142,402,66,SS_NOPREFIX
@@ -238,7 +238,7 @@ BEGIN
 END
 IDD_FOLDERS DIALOGEX 0,0,574,275
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
-CAPTION "Hacksoft Bridge settings"
+CAPTION "Hacksoft Android Bridge settings"
 FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Screenshot folder",-1,14,13,261,14
@@ -264,15 +264,31 @@ BEGIN
     DEFPUSHBUTTON "Save",FL_SAVE,359,239,96,22
     PUSHBUTTON "Cancel",IDCANCEL,462,239,98,22
 END
+MANUAL_WINDOWS RCDATA "..\\docs\\MANUAL.md"
+MANUAL_ANDROID RCDATA "..\\docs\\ANDROID.md"
+MANUAL_PS RCDATA "..\\PowerShell\\HacksoftBridge\\README.md"
+IDD_MANUAL DIALOGEX 0,0,570,300
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Hacksoft Android Bridge user manual"
+FONT 9, "Segoe UI", 400, 0, 1
+BEGIN
+    LTEXT "Search topics and instructions",-1,14,10,202,14
+    EDITTEXT MANUAL_SEARCH,14,27,186,19,ES_AUTOHSCROLL
+    LISTBOX MANUAL_LIST,14,52,186,208,LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_TABSTOP
+    EDITTEXT MANUAL_TEXT,210,12,346,248,ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+    LTEXT "",MANUAL_COUNT,14,270,415,19,SS_CENTERIMAGE
+    DEFPUSHBUTTON "Close",IDCANCEL,477,268,79,21
+END
 IDD_MAIN DIALOGEX 0,0,626,268
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
-CAPTION "Hacksoft Bridge"
+CAPTION "Hacksoft Android Bridge"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
     CONTROL "",MARK,"STATIC",SS_OWNERDRAW,14,9,30,26
-    LTEXT "Hacksoft Bridge",HEAD,49,7,222,21
-    LTEXT "Starting…",STATE,50,28,221,15
-    PUSHBUTTON "Settings…",SETTINGS_TOOLS,344,13,87,21
+    LTEXT "Hacksoft Android Bridge",HEAD,49,7,205,21
+    LTEXT "Starting…",STATE,50,28,204,15
+    PUSHBUTTON "User manual",MANUAL_OPEN,265,13,86,21
+    PUSHBUTTON "Settings…",SETTINGS_TOOLS,357,13,74,21
     PUSHBUTTON "Hide in tray",HIDEAPP,437,13,91,21
     PUSHBUTTON "Exit",QUITAPP,534,13,78,21
     CONTROL "Bluetooth device",SECTION_PAIR,"STATIC",SS_OWNERDRAW,25,46,316,15

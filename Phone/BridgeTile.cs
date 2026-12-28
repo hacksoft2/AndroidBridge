@@ -5,7 +5,7 @@ using Android.Content.PM;
 
 namespace Hacksoft.Bridge;
 
-[Service(Name="ca.hacksoft.bridge.BridgeTile", Exported=true, Label="Hacksoft Bridge",
+[Service(Name="ca.hacksoft.bridge.BridgeTile", Exported=true, Label="Hacksoft Android Bridge",
          Icon="@drawable/bridge",Permission="android.permission.BIND_QUICK_SETTINGS_TILE")]
 [IntentFilter(new[]{"android.service.quicksettings.action.QS_TILE"})]
 [MetaData("android.service.quicksettings.TOGGLEABLE_TILE",Value="true")]
@@ -19,14 +19,14 @@ public sealed class BridgeTile : TileService
         var tile=QsTile;
         if(tile==null)return;
         tile.State=BridgeService.Enabled ? TileState.Active : TileState.Inactive;
-        tile.Label="Hacksoft Bridge";
+        tile.Label="Hacksoft Android Bridge";
         tile.Subtitle=BridgeService.Enabled ? (BridgeService.Current?.Connected==true?"Connected":"Listening") : "Off";
         tile.UpdateTile();
     }
     void Open() => StartActivityAndCollapse(PendingIntent.GetActivity(this,3,BridgeService.Screen(this),PendingIntentFlags.Immutable)!);
     void Toggle() {
         if(BridgeService.Enabled) BridgeService.Stop();
-        else if (BridgeService.Trusted(this).Length==0 || CheckSelfPermission(Android.Manifest.Permission.BluetoothConnect)!=Permission.Granted) Open();
+        else if (!BridgeService.HasTrusted(this) || CheckSelfPermission(Android.Manifest.Permission.BluetoothConnect)!=Permission.Granted) Open();
         else {
             try {if (BridgeService.Adapter(this)?.IsEnabled==true) BridgeService.Start(this); else Open();}
             catch(Exception){ Open(); }

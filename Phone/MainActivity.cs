@@ -72,11 +72,12 @@ public sealed class MainActivity : Activity
         scroll.AddView(content);
         SetContentView(scroll);
         Text(content,"H A C K S O F T",12,Accent,true);
-        Text(content,"Bluetooth bridge",30,Ink,true);
+        Text(content,"Android Bridge",30,Ink,true);
         var status=Box(content,C("#DAF5ED","#123B39"));
         state=Text(status,"",21,Accent,true);
         hint=Text(status,"",14,Ink);
         power=ActionButton(status,"Turn on bridge",Toggle,true);
+        ActionButton(status,"User manual",ShowManual);
         verify=Box(content,C("#FFF1D0","#463927"));
         Text(verify,"Verify this computer",19,Ink,true);
         Text(verify,"Only approve if the code matches the one on your PC.",14,Ink);
@@ -100,7 +101,7 @@ public sealed class MainActivity : Activity
             Text(automation,"Automatic hotspot",18,Ink,true);
             Text(automation,"Set up one Samsung routine. Use both filters so only an approved request starts sharing.",14,Muted);
             Text(automation,"1. In Routines, tap +. Under If, select Notification received.",15,Ink);
-            Text(automation,"2. Select only Hacksoft Bridge. Under Keywords, enter this phrase.",15,Ink);
+            Text(automation,"2. Select only Hacksoft Android Bridge. Under Keywords, enter this phrase.",15,Ink);
             Text(automation,BridgeService.RoutineTrigger,16,Accent,true).SetTextIsSelectable(true);
             Text(automation,"3. Under Then, select Mobile Hotspot → On. Save the routine.",15,Ink);
             Text(automation,"Leave bridge notifications on. If your phone lacks either filter, skip this setup.",14,Muted);
@@ -114,32 +115,32 @@ public sealed class MainActivity : Activity
     public override void OnRequestPermissionsResult(int requestCode,string[] permissions,Permission[] grantResults) {
         base.OnRequestPermissionsResult(requestCode,permissions,grantResults);
         Refresh();
-        if (!CanConnect) Info("Allow Nearby devices in Settings → Apps → Hacksoft Bridge → Permissions.");
+        if (!CanConnect) Info("Allow Nearby devices in Settings → Apps → Hacksoft Android Bridge → Permissions.");
     }
     void Update()=>RunOnUiThread(Refresh);
     void Refresh() {
         var saved=BridgeService.Computers(this);
-        bool trusted=saved.Selected!=null,on=BridgeService.Enabled,enrolling=BridgeService.Current?.Enrolling==true;
+        bool trusted=saved.All.Count>0,on=BridgeService.Enabled,enrolling=BridgeService.Current?.Enrolling==true;
         state.Text=BridgeService.Status;
         hint.Text=enrolling?"On the PC, select this phone and click Pair. Keep this screen open.":
-            on?"Only the selected computer can request the hotspot.":"Turning the bridge off stops remote requests. It leaves your hotspot unchanged.";
+            on?"Trusted computers can connect automatically.":"Turning the bridge off stops remote requests. It leaves your hotspot unchanged.";
         power.Text=on?"Turn off bridge":trusted?"Turn on bridge":"Set up bridge";
         displayed=BridgeService.Current?.Code??"";
         code.Text=displayed; verify.Visibility=displayed.Length==0?ViewStates.Gone:ViewStates.Visible;
-        trust.Text=trusted?"Select one computer at a time. Forget removes only that computer from Bridge.":
+        trust.Text=trusted?"Each computer must be approved once. Forget removes access for that computer.":
             "Pair your PC in Bluetooth settings first. Then select it below and compare the codes.";
         pair.Text=enrolling?"Cancel pairing":trusted?"Pair another computer":"Pair a computer";
-        string snapshot=saved.Encode()+"|"+enrolling+"|"+(BridgeService.Current?.Connected==true);
+        var connected=saved.All.Where(pc=>BridgeService.Current?.IsConnected(pc.Address)==true).Select(pc=>pc.Address).ToHashSet();
+        string snapshot=saved.Encode()+"|"+enrolling+"|"+string.Join(",",connected);
         if(snapshot!=rowsState){
             rowsState=snapshot;
             computers.RemoveAllViews();
             foreach(var pc in saved.All){
                 var row=Box(computers,C("#F2F6FA","#102131"));
                 Text(row,pc.Label,16,Ink,true);
-                bool active=saved.Selected==pc;
-                if(active)Text(row,enrolling?"Saved":BridgeService.Current?.Connected==true?"Connected":"Selected",14,Accent,true);
+                bool online=connected.Contains(pc.Address);
+                Text(row,online?"Connected":"Saved",14,online?Accent:Muted,true);
                 if(!enrolling){
-                    if(!active)ActionButton(row,"Use this computer",()=>Change(pc,false));
                     var forget=ActionButton(row,"Forget",()=>Forget(pc));
                     forget.ContentDescription="Forget "+pc.Label;
                     forget.SetTextColor(C("#9F2329","#FFA8A8"));
@@ -155,7 +156,7 @@ public sealed class MainActivity : Activity
     }
     void Toggle() {
         if(BridgeService.Enabled){BridgeService.Stop();return;}
-        if(BridgeService.Trusted(this).Length==0){Pair();return;}
+        if(!BridgeService.HasTrusted(this)){Pair();return;}
         if(Ready()) BridgeService.Start(this);
     }
     void Confirm(bool yes) {
@@ -164,16 +165,15 @@ public sealed class MainActivity : Activity
         if(!yes) BridgeService.Stop();
         verify.Visibility=ViewStates.Gone;
     }
-    void Change(TrustedComputer pc,bool forget){
-        if(((KeyguardManager)GetSystemService(KeyguardService)!).IsDeviceLocked)return;
-        if(!BridgeService.ChangeComputer(this,pc,forget))Info("The saved list changed or could not be saved. Try again.");
-        Refresh();
-    }
     void Forget(TrustedComputer pc){
-        bool active=BridgeService.Computers(this).Selected==pc;
+        bool last=BridgeService.Computers(this).All.Count==1;
         new AlertDialog.Builder(this)!.SetTitle("Forget "+pc.Label+"?")!
-            .SetMessage((active?"The bridge will stop. ":"")+"This computer will need approval again. Other computers and Android Bluetooth pairings stay saved.")!
-            .SetNegativeButton("Cancel",(_,_)=>{})!.SetPositiveButton("Forget",(_,_)=>Change(pc,true))!.Show();
+            .SetMessage((last?"The bridge will stop. ":"")+"This computer will need approval again. Other computers and Android Bluetooth pairings stay saved.")!
+            .SetNegativeButton("Cancel",(_,_)=>{})!.SetPositiveButton("Forget",(_,_)=>{
+                if(((KeyguardManager)GetSystemService(KeyguardService)!).IsDeviceLocked)return;
+                if(!BridgeService.Forget(this,pc))Info("Could not update trusted computers. Try again.");
+                Refresh();
+            })!.Show();
     }
     void Pair() {
         if(BridgeService.Current?.Enrolling==true){BridgeService.Stop();return;}
@@ -186,13 +186,27 @@ public sealed class MainActivity : Activity
             .SetNeutralButton("Bluetooth settings",(_,_)=>StartActivity(new Intent(Android.Provider.Settings.ActionBluetoothSettings)))!
             .SetNegativeButton("Cancel",(_,_)=>{})!.Show();
     }
+    void ShowManual(){
+        using var stream=typeof(MainActivity).Assembly.GetManifestResourceStream("Bridge.AndroidManual");
+        if(stream==null){Info("User manual unavailable. Reinstall Hacksoft Android Bridge.");return;}
+        using var reader=new StreamReader(stream);
+        var topics=reader.ReadToEnd().Replace("\r","").Split("\n## ").Skip(1)
+            .Select(section=>section.Split('\n',2)).Where(parts=>parts.Length==2).ToArray();
+        new AlertDialog.Builder(this)!.SetTitle("Android user manual")!
+            .SetItems(topics.Select(t=>t[0]).ToArray(),(_,e)=>{
+                var topic=topics[e.Which];
+                new AlertDialog.Builder(this)!.SetTitle(topic[0])!.SetMessage(topic[1].Trim())!
+                    .SetNeutralButton("All topics",(_,_)=>ShowManual())!
+                    .SetPositiveButton("Close",(_,_)=>{})!.Show();
+            })!.SetNegativeButton("Close",(_,_)=>{})!.Show();
+    }
     void AddTile() {
         var bar=(StatusBarManager)GetSystemService(StatusBarService)!;
-        bar.RequestAddTileService(BridgeTile.Id(this),"Hacksoft Bridge", Icon.CreateWithResource(this,Resource.Drawable.bridge)!,MainExecutor!,new TileResponse(this));
+        bar.RequestAddTileService(BridgeTile.Id(this),"Hacksoft Android Bridge", Icon.CreateWithResource(this,Resource.Drawable.bridge)!,MainExecutor!,new TileResponse(this));
     }
     sealed class TileResponse(MainActivity owner):Java.Lang.Object,Java.Util.Functions.IConsumer {
         public void Accept(Java.Lang.Object? value) {
-            owner.Info(value?.ToString() switch {"1"=>"The tile is already in Quick Settings.","2"=>"Bridge tile added.",_=>"Open Quick Settings and use Edit to add Hacksoft Bridge."});
+            owner.Info(value?.ToString() switch {"1"=>"The tile is already in Quick Settings.","2"=>"Bridge tile added.",_=>"Open Quick Settings and use Edit to add Hacksoft Android Bridge."});
         }
     }
 }

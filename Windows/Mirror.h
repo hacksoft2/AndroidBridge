@@ -122,9 +122,9 @@ struct Wifi{
         if(request){
             DWORD_PTR result=0;
             // The tray process owns the paired Bluetooth session, also for module callers.
-            auto host=window?window:FindWindowW(L"#32770",L"Hacksoft Bridge");
+            auto host=window?window:FindWindowW(L"#32770",L"Hacksoft Android Bridge");
             require(host&&SendMessageTimeoutW(host,WM_APP+18,0,0,SMTO_ABORTIFHUNG,1500,&result)&&result,
-                L"Open Hacksoft Bridge and connect Bluetooth before requesting the hotspot.");
+                L"Open Hacksoft Android Bridge and connect Bluetooth before requesting the hotspot.");
         }
         WLAN_CONNECTION_PARAMETERS params{};params.wlanConnectionMode=wlan_connection_mode_profile;
         params.strProfile=name.c_str();params.dot11BssType=dot11_BSS_type_infrastructure;
@@ -632,7 +632,7 @@ struct Panel {
         of.lpstrDefExt=log?L"log":L"mp4";of.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
         if(!GetSaveFileNameW(&of))return;
         if(!log){text(M_RECORD,path);return;}
-        wstring content=L"Hacksoft Bridge - native ADB session\r\n";
+        wstring content=L"Hacksoft Android Bridge - native ADB session\r\n";
         for(auto& event:notices)content+=event+L"\r\n";
         if(!checked(M_PRIVACY)){
             content+=L"Status: "+last+L"\r\nWi-Fi profile: "+field(M_PROFILE)+L"\r\n";

@@ -25,17 +25,20 @@ public sealed class BridgeService : Service
     }
     static bool Save(Context c,TrustedComputers computers) => Pref(c).Edit()!
         .PutString("computers",computers.Encode())!.Remove("device")!.Remove("name")!.Remove("key")!.Commit();
-    internal static string Trusted(Context c) => Computers(c).Selected?.Address??"";
-    internal static bool ChangeComputer(Context c,TrustedComputer pc,bool forget){
-        if(Current?.Enrolling==true)return false;
-        var saved=Computers(c);
-        bool active=saved.Selected==pc,wasOn=Enabled;
-        if(!(forget?saved.Forget(pc):saved.Select(pc)))return false;
-        if(!Save(c,saved))return false;
-        if(!forget||active){
-            Stop();
-            if(wasOn&&!forget)Start(c);
+    internal static bool HasTrusted(Context c)=>Computers(c).All.Count>0;
+    internal static bool Forget(Context c,TrustedComputer pc){
+        var service=Current;
+        Peer? peer=null;
+        bool last;
+        lock(service?.gate??typeof(BridgeService)){
+            if(service?.Enrolling==true)return false;
+            var saved=Computers(c);
+            if(!saved.Forget(pc)||!Save(c,saved))return false;
+            last=saved.All.Count==0;
+            if(service!=null&&service.peers.TryGetValue(pc.Address,out peer))service.Detach(peer);
         }
+        if(peer!=null)CloseSocket(peer.Socket);
+        if(last)Stop();
         return true;
     }
     internal static BluetoothAdapter? Adapter(Context c) => ((BluetoothManager?)c.GetSystemService(BluetoothService))?.Adapter;
@@ -59,10 +62,44 @@ public sealed class BridgeService : Service
 
     volatile bool stopped;
     volatile BluetoothServerSocket? server;
-    volatile BluetoothSocket? connection;
+    sealed class Peer(BluetoothSocket socket,string address){
+        internal readonly BluetoothSocket Socket=socket;
+        internal readonly string Address=address;
+        internal readonly CancellationTokenSource Closed=new();
+        internal string Name="Computer";
+        internal byte[]? Tag;
+        internal int Status=-1;
+        internal uint Rx,Tx;
+    }
+    readonly Dictionary<string,Peer> peers=new(StringComparer.OrdinalIgnoreCase);
+    readonly ActiveComputers<Peer> active=new();
+    internal bool IsConnected(string address){
+        lock(gate)return peers.TryGetValue(address,out var peer)&&active.Has(peer);
+    }
+    bool Live(Peer peer)=>!stopped && peers.TryGetValue(peer.Address,out var current)&&current==peer;
+    void Focus(Peer peer){
+        active.Focus(peer);
+        Connected=true;
+        try{marker??=new SessionMarker();marker.Tag=peer.Tag;}catch(Exception){}
+        Report("Computer connected");
+    }
+    void Detach(Peer peer){
+        if(!Live(peer))return;
+        peers.Remove(peer.Address);
+        peer.Closed.Cancel();
+        if(active.Remove(peer)){
+            Connected=active.Displayed!=null;
+            if(marker!=null)marker.Tag=active.Displayed?.Tag;
+            Report(Connected?"Computer connected":"Listening for trusted computers");
+        }else if(Enrolling){
+            confirmation?.TrySetResult(false);
+            Code=null;
+            Report("Waiting for pairing");
+        }
+    }
     internal volatile string? Code;
     internal volatile bool Connected;
-    string candidate="";
+    volatile string candidate="";
     long deadline;
     readonly object gate=new();
     TaskCompletionSource<bool>? confirmation;
@@ -87,9 +124,6 @@ public sealed class BridgeService : Service
         } catch (Exception) { Shutdown("Check Nearby devices permission and Bluetooth."); }
         return StartCommandResult.NotSticky;
     }
-    volatile string computer="Computer";
-    volatile int pcStatus=-1;
-    volatile uint rxKbps,txKbps;
     volatile int sharing=-1;
     TetheringManager? tethering;
     WifiState? observer;
@@ -100,11 +134,15 @@ public sealed class BridgeService : Service
         return char.IsHighSurrogate(name[^1])?name[..^1]:name;
     }
     Notification Notice(string text) {
-        var lines=ConnectionLines.Format(Connected,computer,pcStatus,sharing,rxKbps,txKbps);
+        string[] lines;
+        lock(gate){
+            var pc=active.Displayed;
+            lines=ConnectionLines.Format(pc!=null,pc?.Name??"",pc?.Status??-1,sharing,pc?.Rx??0,pc?.Tx??0);
+        }
         var expanded=new Notification.InboxStyle();
         foreach(var line in lines)expanded.AddLine(line);
         return new Notification.Builder(this,Listener)
-            .SetSmallIcon(Resource.Drawable.bridge)!.SetContentTitle("Hacksoft Bridge")!
+            .SetSmallIcon(Resource.Drawable.bridge)!.SetContentTitle("Hacksoft Android Bridge")!
             .SetContentText(Connected&&text=="Computer connected" ? lines[0] : text)!
             .SetContentIntent(PendingIntent.GetActivity(this,1,Screen(this),PendingIntentFlags.Immutable))!
             .SetStyle(expanded)!.SetOngoing(true)!.SetOnlyAlertOnce(true)!.SetVisibility(NotificationVisibility.Private)!.Build()!;
@@ -168,16 +206,21 @@ public sealed class BridgeService : Service
     }
     static void CloseSocket(BluetoothSocket? peer) {try{peer?.Close();}catch(Exception){}}
     void Cleanup() {
+        Peer[] closing;
         lock(gate) {
             if(stopped)return;
             stopped=true;
+            closing=peers.Values.ToArray();
+            peers.Clear();
+            foreach(var peer in closing){active.Remove(peer);peer.Closed.Cancel();}
             lifetime.Cancel();
             confirmation?.TrySetResult(false);
             Code=null;
             Connected=false;
         }
         if(observer!=null)try{tethering?.UnregisterTetheringEventCallback(observer);}catch(Exception){}
-        CloseSocket(connection);
+        foreach(var peer in closing)CloseSocket(peer.Socket);
+        marker?.Dispose();
         try {server?.Close();} catch(Exception){}
         try {Alerts.Cancel(42); Alerts.Cancel(43);} catch(Exception){}
         if(Current==this) Current=null;
@@ -204,100 +247,114 @@ public sealed class BridgeService : Service
         try {
             var adapter=Adapter(this);
             if(adapter==null || !adapter.IsEnabled)return;
-            var selected=Computers(this).Selected;
-            string address=Enrolling ? candidate : selected?.Address??"";
-            if(address.Length==0){reason="Pair a computer first.";return;}
-            using var listener=adapter.ListenUsingRfcommWithServiceRecord("Hacksoft Bridge",Java.Util.UUID.FromString(Proof.Uuid))!;
+            if(!Enrolling&&!HasTrusted(this)){reason="Pair a computer first.";return;}
+            using var listener=adapter.ListenUsingRfcommWithServiceRecord("Hacksoft Android Bridge",Java.Util.UUID.FromString(Proof.Uuid))!;
             server=listener;
-            if(stopped) {listener.Close();return;}
-            Report(Enrolling ? "Waiting for pairing · 90 seconds" : "Listening for your computer");
+            if(stopped){listener.Close();return;}
+            Report(Enrolling?"Waiting for pairing · 90 seconds":"Listening for trusted computers");
             while(!stopped) {
-                if(Enrolling && SystemClock.ElapsedRealtime()>=deadline) {reason="Pairing expired. Tap Pair a computer to retry.";return;}
+                if(Enrolling && SystemClock.ElapsedRealtime()>=deadline){reason="Pairing expired. Tap Pair a computer to retry.";return;}
                 BluetoothSocket? socket;
-                try {socket=Enrolling ? listener.Accept(1500) : listener.Accept();}
-                catch(Java.IO.IOException) when(Enrolling && adapter.IsEnabled && !stopped) {
-                    await Task.Delay(150,lifetime.Token); continue;
+                bool timedAccept=Enrolling;
+                try {socket=timedAccept ? listener.Accept(1500) : listener.Accept();}
+                catch(Java.IO.IOException) when(adapter.IsEnabled && !stopped && timedAccept) {
+                    await Task.Delay(150,lifetime.Token);continue;
                 }
-                if(socket==null) continue;
-                connection=socket;
-                using(socket) {
-                    try {
-                        var remote=socket.RemoteDevice;
-                        if(stopped || remote==null || !address.Equals(remote.Address,StringComparison.OrdinalIgnoreCase) || remote.BondState!=Bond.Bonded) continue;
-                        await Serve(socket,remote,address);
-                    } catch(Exception) {
-                        if(!stopped && !adapter.IsEnabled)return;
-                    } finally {
-                        CloseSocket(socket);
-                        connection=null;
-                        if(marker!=null)marker.Tag=null;
-                        Connected=false;
-                        pcStatus=-1;
-                        Code=null;
-                        if(!stopped) Report(Enrolling ? "Waiting for pairing" : "Listening for your computer");
+                if(socket==null)continue;
+                bool handedOff=false;
+                try{
+                    var device=socket.RemoteDevice;
+                    if(device?.Address is not string address||device.BondState!=Bond.Bonded)continue;
+                    lock(gate){
+                        if(stopped||peers.ContainsKey(address))continue;
+                        var trusted=Computers(this).Find(address);
+                        if(Enrolling?!StringComparer.OrdinalIgnoreCase.Equals(candidate,address):trusted==null)continue;
+                        var peer=new Peer(socket,address);
+                        peers.Add(address,peer);
+                        _=Task.Run(()=>HandlePeer(peer,device,trusted));
+                        handedOff=true;
                     }
-                }
+                }finally{if(!handedOff){CloseSocket(socket);socket.Dispose();}}
             }
-        } catch (Exception) { }
-        finally {
-            marker?.Dispose();
+        }catch(Exception){}
+        finally{
             if(!stopped)MainExecutor!.Execute(new Java.Lang.Runnable(()=>Shutdown(reason)));
         }
     }
+    async Task HandlePeer(Peer peer,BluetoothDevice device,TrustedComputer? trusted){
+        using(peer.Socket)
+        using(peer.Closed){
+            try {await Serve(peer,device,trusted);}
+            catch(Exception){/* A failed or disconnected peer must not stop other PCs. */}
+            finally{
+                lock(gate)Detach(peer);
+                CloseSocket(peer.Socket);
+            }
+        }
+    }
 
-    async Task Serve(BluetoothSocket socket,BluetoothDevice device,string address) {
+    async Task Serve(Peer peer,BluetoothDevice device,TrustedComputer? trusted) {
+        var socket=peer.Socket;
         using var input=socket.InputStream!;
         using var output=socket.OutputStream!;
         using var watchdog=new Timer(_=>CloseSocket(socket),null,12000,Timeout.Infinite);
-        var selected=Computers(this).Selected;
-        if(!Enrolling && selected?.Address!=address)return;
-        byte[] publicKey=Enrolling ? new byte[64] : Convert.FromBase64String(selected!.Key);
-        while(!stopped) {
+        bool pairing=trusted==null;
+        byte[] publicKey=pairing?new byte[64]:Convert.FromBase64String(trusted!.Key);
+        while(!stopped&&!peer.Closed.IsCancellationRequested){
             var challenge=RandomNumberGenerator.GetBytes(33);
-            if(Connected)"HBS2RATE"u8.CopyTo(challenge.AsSpan(1));
-            challenge[0]=(byte)(Enrolling?'P':'B');
-            output.Write(challenge); output.Flush();
+            if(peer.Tag!=null)"HBS2RATE"u8.CopyTo(challenge.AsSpan(1));
+            challenge[0]=(byte)(pairing?'P':'B');
+            output.Write(challenge);output.Flush();
             int cmd=input.ReadByte();
             if(cmd<0)return;
-            if(Enrolling) input.ReadExactly(publicKey);
+            if(pairing)input.ReadExactly(publicKey);
             byte[] speed=Proof.HasRates((byte)cmd)?new byte[8]:Array.Empty<byte>();
             if(speed.Length>0)input.ReadExactly(speed);
             var signature=new byte[64];
             input.ReadExactly(signature);
-            if(stopped || device.BondState!=Bond.Bonded || !Proof.Verify(publicKey,challenge,(byte)cmd,signature,speed)) {
-                output.WriteByte((byte)'D'); output.Flush();return;
+            if(stopped||device.BondState!=Bond.Bonded||!Proof.Verify(publicKey,challenge,(byte)cmd,signature,speed)){
+                output.WriteByte((byte)'D');output.Flush();return;
             }
             byte result=(byte)'O';
-            if(Enrolling) {
+            if(pairing){
                 long remaining=deadline-SystemClock.ElapsedRealtime();
                 if(remaining<=0)return;
                 watchdog.Change(remaining+500,Timeout.Infinite);
                 var confirm=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                lock(gate){confirmation=confirm; Code=Proof.Code(publicKey);}
-                Report("Compare the code on both screens");
-                bool accepted=await confirm.Task.WaitAsync(TimeSpan.FromMilliseconds(remaining),lifetime.Token);
                 lock(gate){
-                    confirmation=null; Code=null;
-                    if(!accepted || stopped || SystemClock.ElapsedRealtime()>=deadline || device.BondState!=Bond.Bonded)return;
+                    if(!Live(peer)||!StringComparer.OrdinalIgnoreCase.Equals(candidate,peer.Address))return;
+                    confirmation=confirm;Code=Proof.Code(publicKey);
+                }
+                Report("Compare the code on both screens");
+                bool accepted=await confirm.Task.WaitAsync(TimeSpan.FromMilliseconds(remaining),peer.Closed.Token);
+                lock(gate){
+                    confirmation=null;Code=null;
+                    if(!accepted||!Live(peer)||SystemClock.ElapsedRealtime()>=deadline||device.BondState!=Bond.Bonded)return;
                     var saved=Computers(this);
-                    if(!saved.Add(address,SafeName(device.Name),Convert.ToBase64String(publicKey))||!Save(this,saved))return;
-                    candidate="";
+                    if(!saved.Add(peer.Address,SafeName(device.Name),Convert.ToBase64String(publicKey))||!Save(this,saved))return;
+                    candidate="";pairing=false;
                 }
                 result=(byte)'A';
             }
-            if(!Connected){
-                computer=SafeName(device.Name??Computers(this).Selected?.Name);
-                try{marker??=new SessionMarker();marker.Tag=challenge[1..13];}catch(Exception){}
-                rxKbps=txKbps=0;pcStatus=-1;Connected=true;Report("Computer connected");
-            }else if(Proof.IsStatus((byte)cmd)){
-                int next=cmd&31;
-                uint rx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed):0;
-                uint tx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed.AsSpan(4)):0;
-                if(next!=pcStatus||rx!=rxKbps||tx!=txKbps){pcStatus=next;rxKbps=rx;txKbps=tx;RefreshNotice();}
+            lock(gate){
+                if(!Live(peer))return;
+                if(peer.Tag==null){
+                    peer.Name=SafeName(device.Name??trusted?.Name);
+                    peer.Tag=challenge[1..13];
+                    Focus(peer);
+                }else if(Proof.IsStatus((byte)cmd)){
+                    int next=cmd&31;
+                    uint rx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed):0;
+                    uint tx=speed.Length==8?System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(speed.AsSpan(4)):0;
+                    if(next!=peer.Status||rx!=peer.Rx||tx!=peer.Tx){
+                        peer.Status=next;peer.Rx=rx;peer.Tx=tx;
+                        if(peer==active.Displayed)RefreshNotice();
+                    }
+                }else if(cmd=='H')Focus(peer);
             }
-            if(cmd=='H') result=await RequestHotspot();
+            if(cmd=='H')result=await RequestHotspot(peer);
             watchdog.Change(45000,Timeout.Infinite);
-            output.WriteByte(result); output.Flush();
+            output.WriteByte(result);output.Flush();
         }
     }
 
@@ -326,7 +383,7 @@ public sealed class BridgeService : Service
         Report("Wi-Fi hotspot is on");
         return (byte)'O';
     }
-    bool SendTrigger() {
+    bool SendTrigger(Peer peer) {
         try {
             if(stopped || !Alerts.AreNotificationsEnabled() ||
                Alerts.GetNotificationChannel(Automation)?.Importance==NotificationImportance.None)return false;
@@ -336,14 +393,21 @@ public sealed class BridgeService : Service
                 .SetContentTitle(RoutineTrigger)!.SetContentText(RoutineTrigger+" · Starting Wi-Fi sharing")!
                 .SetVisibility(NotificationVisibility.Private)!.SetTimeoutAfter(12000)!.Build();
             lock(gate){
-                if(stopped)return false;
+                if(!Live(peer))return false;
                 Alerts.Notify(42,note!);
             }
             return true;
         }catch(Exception){return false;}
     }
-    async Task<byte> RequestHotspot() {
-        if(stopped)return (byte)'D';
+    readonly SemaphoreSlim hotspotGate=new(1,1);
+    async Task<byte> RequestHotspot(Peer peer) {
+        if(!hotspotGate.Wait(0))return (byte)'R';
+        try{return await StartSharing(peer);}
+        finally{hotspotGate.Release();}
+    }
+    async Task<byte> StartSharing(Peer peer) {
+        var token=peer.Closed.Token;
+        if(token.IsCancellationRequested)return (byte)'D';
         if(SystemClock.ElapsedRealtime()-lastRequest<10000)return (byte)'R';
         lastRequest=SystemClock.ElapsedRealtime();
         var watch=new WifiState();
@@ -358,36 +422,39 @@ public sealed class BridgeService : Service
                 if(manager!=null){
                     manager.RegisterTetheringEventCallback(MainExecutor!,watch);
                     registered=true;
-                    if(await watch.Initial.Task.WaitAsync(TimeSpan.FromMilliseconds(1000),lifetime.Token))
+                    if(await watch.Initial.Task.WaitAsync(TimeSpan.FromMilliseconds(1000),token))
                         return ConfirmHotspot();
                 }
             } catch(Exception ex){ reason="Status check: "+ex.GetType().Name; }
-            if(stopped)return (byte)'D';
+            if(token.IsCancellationRequested)return (byte)'D';
             if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
             if(manager!=null){
                 try{
                     var req=new TetheringManager.TetheringRequest.Builder((int)TetheringManagerTetheringType.Wifi).Build();
                     var cb=new TetherResult();
-                    manager.StartTethering(req!,MainExecutor!,cb);
-                    int result=await cb.Done.Task.WaitAsync(TimeSpan.FromMilliseconds(1600),lifetime.Token);
+                    lock(gate){
+                        if(!Live(peer))return (byte)'D';
+                        manager.StartTethering(req!,MainExecutor!,cb);
+                    }
+                    int result=await cb.Done.Task.WaitAsync(TimeSpan.FromMilliseconds(1600),token);
                     reason=result==0 ? "Start accepted, waiting for Wi-Fi" : "Android tethering error "+result;
                     if(result==0 && registered)
-                        await Task.WhenAny(watch.Active.Task,Task.Delay(1500,lifetime.Token));
+                        await Task.WhenAny(watch.Active.Task,Task.Delay(1500,token));
                 }catch(Exception ex){ reason="Direct start: "+ex.GetType().Name; }
             }
-            if(stopped)return (byte)'D';
+            if(token.IsCancellationRequested)return (byte)'D';
             if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
-            signal=SendTrigger();
+            signal=SendTrigger(peer);
             Report(signal ? "Waiting for the hotspot" : "Check notification access");
             long left=until-SystemClock.ElapsedRealtime();
             if(registered && left>0)
-                await Task.WhenAny(watch.Active.Task,Task.Delay((int)left,lifetime.Token));
-            if(stopped)return (byte)'D';
+                await Task.WhenAny(watch.Active.Task,Task.Delay((int)left,token));
+            if(token.IsCancellationRequested)return (byte)'D';
             if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
         } finally {
             if(registered)try{manager!.UnregisterTetheringEventCallback(watch);}catch(Exception){}
         }
-        if(stopped)return (byte)'D';
+        if(token.IsCancellationRequested)return (byte)'D';
         Report(!signal ? "Allow hotspot notifications" :
             !registered ? "Cannot read Wi-Fi tethering status" : "Hotspot unconfirmed · "+reason);
         try {
@@ -396,7 +463,7 @@ public sealed class BridgeService : Service
                 .SetContentTitle("Hotspot not confirmed")!.SetContentText("Check your routine or tap for Mobile Hotspot settings.")!
                 .SetAutoCancel(true)!.SetVisibility(NotificationVisibility.Private)!.SetTimeoutAfter(120000)!
                 .SetContentIntent(open)!.Build();
-            if(!stopped)Alerts.Notify(43,note!);
+            if(!token.IsCancellationRequested)Alerts.Notify(43,note!);
         }catch(Exception){}
         return (byte)'M';
     }

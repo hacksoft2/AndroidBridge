@@ -24,6 +24,25 @@ param([switch]$Live)
 $ErrorActionPreference = 'Stop'
 Import-Module "$PSScriptRoot\HacksoftBridge\HacksoftBridge.psd1" -Force
 if (@(Get-Command -Module HacksoftBridge).Count -ne 9) { throw 'Incorrect command list.' }
+# Qualify help names so older .ps1 files on PATH cannot supply their help.
+foreach ($command in Get-Command -Module HacksoftBridge) {
+    $help = Get-Help "HacksoftBridge\$($command.Name)" -Full
+    if (!$help.description -or !$help.examples.example -or !$help.inputTypes.inputType -or !$help.returnValues.returnValue) {
+        throw "Incomplete help for $command"
+    }
+    foreach ($name in $command.Parameters.Keys) {
+        if ($name -in [System.Management.Automation.Cmdlet]::CommonParameters -or $name -in [System.Management.Automation.Cmdlet]::OptionalCommonParameters) { continue }
+        $entry = $help.parameters.parameter | Where-Object name -eq $name
+        if (!$entry.description.text) { throw "Missing help for $command -$name" }
+    }
+}
+$connectHelp = Get-Help HacksoftBridge\Connect-ADB -Full | Out-String -Width 230
+foreach ($option in (Get-Help HacksoftBridge\Start-ADBMirror -Full).parameters.parameter.name) {
+    if ($option -notin 'DeviceSerial','DeviceModel','WhatIf','Confirm' -and !$connectHelp.Contains("-$option ")) {
+        throw "Missing documentation for -StartScrcpy -$option"
+    }
+}
+'Checked offline help for nine commands and dynamic mirror options.'
 function Get-Completions([string]$line) {
     (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText
 }

@@ -210,7 +210,7 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
 
 // Ask the already-running local SDK server for its transport list. A status
 // refresh must not start a server, launch an ADB console, or attach a phone.
-wstring adbModels(const string& reply){
+wstring adbModels(const string& reply,notices::Links* activeLinks=nullptr){
     std::istringstream lines(reply);string line;
     wstring labels;
     while(std::getline(lines,line)){
@@ -219,7 +219,9 @@ wstring adbModels(const string& reply){
         while(item>>field)if(field.find("model:")==0){model=field.substr(6);break;}
         std::replace(model.begin(),model.end(),'_',' ');
         if(!labels.empty())labels+=L", ";
-        labels+=model.empty()?L"Android":wide(model);
+        wstring label=model.empty()?L"Android":wide(model);
+        labels+=label;
+        if(activeLinks)activeLinks->emplace(wide(serial),label);
     }
     return labels;
 }
@@ -320,13 +322,13 @@ BOOL CALLBACK mirrorWindow(HWND h,LPARAM result){
        _wcsicmp(PathFindFileNameW(path),L"scrcpy.exe"))return TRUE;
     wchar_t title[150]{};
     GetWindowTextW(h,title,_countof(title));
-    auto& names=*reinterpret_cast<wstring*>(result);
-    if(!names.empty())names+=L", ";
-    names+=title[0]?title:L"Android";
+    auto& mirrors=*reinterpret_cast<notices::Links*>(result);
+    mirrors.emplace(std::to_wstring(pid),title[0]?title:L"Android");
     return TRUE;
 }
 struct Snapshot {
     wstring models,network,mirrors;
+    notices::Links adbLinks,mirrorLinks;
     StatusFrame rates;
     bool joined=false,visible=false;
 };
@@ -337,9 +339,13 @@ Snapshot inspect(){
     static RouteCache cache;
     auto session=statusChannel.current();
     try{
-        EnumWindows(mirrorWindow,(LPARAM)&snapshot.mirrors);
+        EnumWindows(mirrorWindow,(LPARAM)&snapshot.mirrorLinks);
+        for(auto& link:snapshot.mirrorLinks){
+            if(!snapshot.mirrors.empty())snapshot.mirrors+=L", ";
+            snapshot.mirrors+=link.second;
+        }
         auto listing=adbQuery();
-        snapshot.models=adbModels(listing);
+        snapshot.models=adbModels(listing,&snapshot.adbLinks);
         wstring gateway;
         auto name=cachedName(),profile=explicitProfile();
         const bool automatic=profile.empty();
@@ -443,13 +449,8 @@ mirror::Settings quickSettings(bool online,bool joined){
 }
 void adbResult(bool success,const wstring& status){
     detail(status.c_str());
-    if(IsWindowVisible(window)&&!IsIconic(window))return;
-    NOTIFYICONDATAW note{};
-    note.cbSize=sizeof note;note.hWnd=window;note.uID=tray.uID;note.uFlags=NIF_INFO;
-    note.dwInfoFlags=(success?NIIF_INFO:NIIF_WARNING)|NIIF_NOSOUND;
-    wcscpy_s(note.szInfoTitle,L"Hacksoft Bridge");
-    wcscpy_s(note.szInfo,success?L"ADB connected.":L"Could not connect ADB. Open Hacksoft Bridge for details.");
-    Shell_NotifyIconW(NIM_MODIFY,&note);
+    if(!success&&(!IsWindowVisible(window)||IsIconic(window)))
+        notices::post(L"Could not connect ADB. Open Hacksoft Android Bridge for details.",true);
 }
 void connectAdb(){
     if(!canConnectAdb())return;
@@ -493,6 +494,12 @@ void tick(){
     }
     if(probe.valid()&&probe.wait_for(milliseconds(0))==std::future_status::ready){
         auto observation=probe.get();
+        notices::Links joined;
+        if(observation.joined)joined.emplace(observation.network,observation.network);
+        auto now=GetTickCount64();
+        notices::changes.observe(notices::Hotspot,joined,now);
+        notices::changes.observe(notices::Adb,observation.adbLinks,now);
+        notices::changes.observe(notices::Mirror,observation.mirrorLinks,now);
         bool detected=observation.joined||observation.visible||GetTickCount64()<confirmedUntil;
         if(wifiRates!=observation.rates||mirrorLabel!=observation.mirrors||
            adbLabel!=observation.models||hotspotLabel!=observation.network||

@@ -16,7 +16,7 @@ int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR args,int){
     auto run=core?reinterpret_cast<Desktop>(GetProcAddress(core,"HB_RunDesktopV1")):nullptr;
     if(!run){
         if(wcscmp(args,L"--self-test"))
-            MessageBoxW(nullptr,L"Keep HacksoftBridge.Core.dll next to HacksoftBridge.exe. Extract both files from the same release or run setup again.",L"Hacksoft Bridge",MB_ICONERROR);
+            MessageBoxW(nullptr,L"Keep HacksoftBridge.Core.dll next to HacksoftBridge.exe. Extract both files from the same release or run setup again.",L"Hacksoft Android Bridge",MB_ICONERROR);
         return 1;
     }
     return run(app,args);

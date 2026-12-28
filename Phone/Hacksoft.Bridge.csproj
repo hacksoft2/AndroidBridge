@@ -6,9 +6,9 @@
     <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
     <ApplicationId>ca.hacksoft.bridge</ApplicationId>
     <RootNamespace>Hacksoft.Bridge</RootNamespace>
-    <ApplicationTitle>Hacksoft Bridge</ApplicationTitle>
-    <ApplicationDisplayVersion>1.0.3</ApplicationDisplayVersion>
-    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationTitle>Hacksoft Android Bridge</ApplicationTitle>
+    <ApplicationDisplayVersion>1.0.4</ApplicationDisplayVersion>
+    <ApplicationVersion>5</ApplicationVersion>
     <AndroidPackageFormats>apk</AndroidPackageFormats>
     <PublishAot>true</PublishAot>
     <Nullable>enable</Nullable>
@@ -17,4 +17,7 @@
     <JavaSdkDirectory Condition="Exists('C:\Program Files\Android\openjdk\jdk-21.0.13.1')">C:\Program Files\Android\openjdk\jdk-21.0.13.1</JavaSdkDirectory>
     <AndroidNdkDirectory Condition="Exists('$(LocalAppData)\Android\Sdk\ndk\28.2.13676358')">$(LocalAppData)\Android\Sdk\ndk\28.2.13676358</AndroidNdkDirectory>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../docs/ANDROID.md" LogicalName="Bridge.AndroidManual" />
+  </ItemGroup>
 </Project>

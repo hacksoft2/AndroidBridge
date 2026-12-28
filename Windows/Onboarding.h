@@ -31,7 +31,7 @@ void checkTarget(const UsbDevice& chosen,const Operation& query){
     require(query(prefix+L"shell am get-current-user")==L"0",L"Switch the phone to its primary Android user and try again.");
     auto api=query(prefix+L"shell getprop ro.build.version.sdk");
     require(!api.empty()&&api.find_first_not_of(L"0123456789")==wstring::npos&&_wtoi(api.c_str())>=36,
-            L"This phone needs Android 16 or later for Hacksoft Bridge 1.0.3. You can still use the Windows ADB tools.");
+            L"This phone needs Android 16 or later for Hacksoft Android Bridge 1.0.4. You can still use the Windows ADB tools.");
     auto abi=L","+query(prefix+L"shell getprop ro.product.cpu.abilist")+L",";
     require(abi.find(L",arm64-v8a,")!=wstring::npos,L"This Android build requires ARM64 support. You can still use the Windows ADB tools.");
 }
@@ -68,7 +68,7 @@ wstring install(const UsbDevice& target,const wstring& file,const Operation& que
         throw Stop{L"The phone already has a newer version. Setup left it in place."};
     require(androidTools::lastLine(result)==L"Success",
         L"Android did not confirm installation. Check the phone for an approval prompt and verify that USB installation is allowed.");
-    const wstring manual=L"Installed. Open Hacksoft Bridge on your phone and allow Nearby devices and notifications. Then pair the PC in the app.";
+    const wstring manual=L"Installed. Open Hacksoft Android Bridge on your phone and allow Nearby devices and notifications. Then pair the PC in the app.";
     try{
         auto response=query(prefix+L"shell am start --user 0 -n ca.hacksoft.bridge/.MainActivity");
         if(response.find(L"Starting:")!=wstring::npos&&response.find(L"Error")==wstring::npos)
@@ -183,7 +183,7 @@ struct Welcome:Panel{
     }
     DWORD completed=1;
     void finish(const wstring& error)override{
-        if(!error.empty())MessageBoxW(h,error.c_str(),L"Hacksoft Bridge setup",MB_OK|MB_ICONWARNING);
+        if(!error.empty())MessageBoxW(h,error.c_str(),L"Hacksoft Android Bridge setup",MB_OK|MB_ICONWARNING);
     }
 };
 void open(HWND owner){

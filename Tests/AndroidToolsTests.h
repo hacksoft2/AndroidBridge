@@ -106,7 +106,7 @@ void connectionTests(){
     channel.publish("one",0x8c);
     check(channel.read("two")=='C');
     auto tip=trayText(Online,L"S23 Ultra",true,true,L"Hotspot",L"SM S918W",false);
-    check(tip==L"Hacksoft Bridge\nBluetooth: Connected · S23 Ultra\nHotspot: Connected · Hotspot\nADB: Connected · SM S918W");
+    check(tip==L"Hacksoft Android Bridge\nBluetooth: Connected · S23 Ultra\nHotspot: Connected · Hotspot\nADB: Connected · SM S918W");
     check(trayText(Off,L"stale",false,false,L"stale",L"",false).find(L"stale")==wstring::npos);
     for(auto bt:{Off,Waiting,Pairing,Online})for(bool log:{false,true}){
         tip=trayText(bt,wstring(180,L'X'),true,false,wstring(32,L'Y'),L"Phone\n"+wstring(200,L'Z'),log);
@@ -168,6 +168,14 @@ void automationTests(){
     // Work on a private, disposable key. A second run must preserve current values.
     auto registry=L"Software\\Hacksoft\\MigrationTest-"+toolsUi::guid();
     try{
+        check(preferences::put(registry+L"\\Bridge\\ADB",L"test",L"old"));
+        check(preferences::moveRoot(registry.c_str()));
+        wstring moved;
+        check(preferences::query(registry+L"\\Android Bridge\\ADB",L"test",moved)==ERROR_SUCCESS&&moved==L"old");
+        check(preferences::query(registry+L"\\Bridge\\ADB",L"test",moved)==ERROR_FILE_NOT_FOUND);
+        check(preferences::put(registry+L"\\Bridge\\ADB",L"test",L"conflict"));
+        check(preferences::moveRoot(registry.c_str()));
+        check(preferences::query(registry+L"\\Android Bridge\\ADB",L"test",moved)==ERROR_SUCCESS&&moved==L"old");
         for(auto& item:preferences::entries)
             check(preferences::put(preferences::source(registry,item),item.legacy,item.name));
         auto old=registry+L"\\Mirror";
@@ -185,11 +193,37 @@ void automationTests(){
         check(preferences::query(old,L"Unknown option",value)==ERROR_SUCCESS&&value==L"keep");
     }catch(...){RegDeleteTreeW(HKEY_CURRENT_USER,registry.c_str());throw;}
     RegDeleteTreeW(HKEY_CURRENT_USER,registry.c_str());
+    auto guide=manual::load();
+    check(guide.size()>25);
+    for(auto title:{L"Android · Use more than one PC",L"PowerShell · HacksoftBridge for PowerShell",L"Troubleshooting"})
+        check(std::any_of(guide.begin(),guide.end(),[&](const auto& t){return t.title==title&&!t.body.empty();}));
+    notices::Changes events;
+    notices::Links adb;
+    connectivity::adbModels("abc device model:Demo transport_id:1\nxyz unauthorized transport_id:2\n",&adb);
+    check(adb.size()==1);
+    events.observe(notices::Bluetooth,{{L"bt",L"Phone"}},100);
+    events.observe(notices::Hotspot,{{L"network",L"Hotspot"}},180);
+    events.observe(notices::Adb,adb,300);
+    events.observe(notices::Mirror,{{L"567",L"Phone"}},340);
+    check(events.take(400).empty());
+    auto notice=events.take(910);
+    for(auto phrase:{L"Bluetooth connected",L"Hotspot connected",L"ADB connected",L"scrcpy started"})
+        check(notice.find(phrase)!=wstring::npos);
+    check(notice.find(L"abc")==wstring::npos&&notice.find(L"xyz")==wstring::npos);
+    events.observe(notices::Adb,adb,1100);
+    events.observe(notices::Mirror,{{L"567",L"New title"}},1100);
+    check(events.take(3000).empty());
+    events.observe(notices::Hotspot,{},3100);
+    events.observe(notices::Hotspot,{{L"network",L"Hotspot"}},4000);
+    check(events.take(4800)==L"Hotspot connected · Hotspot");
+    events.observe(notices::Mirror,{{L"568",L"Phone"}},5000);
+    events.observe(notices::Mirror,{},5100);
+    check(events.take(6000).empty());
     // A status repaint previously erased the bottom of Settings on startup.
     HWND header=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_MAIN),nullptr,nullptr,0);
     check(header!=nullptr);
     desktop::attach(header);
-    for(int label:{HEAD,STATE})for(int buttonId:{SETTINGS_TOOLS,HIDEAPP,QUITAPP}){
+    for(int label:{HEAD,STATE})for(int buttonId:{MANUAL_OPEN,SETTINGS_TOOLS,HIDEAPP,QUITAPP}){
         RECT a{},b{},overlap{};
         check(GetWindowRect(GetDlgItem(header,label),&a)&&GetWindowRect(GetDlgItem(header,buttonId),&b));
         check(!IntersectRect(&overlap,&a,&b)&&a.right<b.left);
@@ -345,7 +379,7 @@ void automationTests(){
     auto home=xml({{"menu_search","Search"},{"menu_add_routine","Create routine"},{"","Modes and Routines"}});
     auto blank=xml({{"search_src_text","Search"}});
     auto absent=[](const string& q){return xml({{"search_src_text",q},{"no_result","No results found"},{"","Navigate up"}});};
-    auto detail=xml({{"","Notification received"},{"bubble_text","Apps: Hacksoft Bridge&#10;Notifications: “Hotspot request approved”"},
+    auto detail=xml({{"","Notification received"},{"bubble_text","Apps: Hacksoft Android Bridge&#10;Notifications: “Hotspot request approved”"},
                      {"","Mobile Hotspot"},{"","On"},{"save_button","Save"},{"routine_detail_name","Hacksoft Bridge Hotspot"},{"","Navigate up"}});
     auto listed=xml({{"routine_main_item_title","Hacksoft Bridge Hotspot"}});
     vector<string> pages;
@@ -386,15 +420,15 @@ void automationTests(){
     pages={blank,absent("Hacksoft Bridge Hotspot"),home,blank,absent("Hotspot request approved"),home};
     check(routine.inspect()==Outcome::Created&&pages.empty());
     auto search=xml({{"action_search","Search"}});
-    auto app=xml({{"app_selected_text","Hacksoft Bridge"},{"specific_keywords",""},{"done_button","Done"},{"name","Hotspot request approved"}});
+    auto app=xml({{"app_selected_text","Hacksoft Android Bridge"},{"specific_keywords",""},{"done_button","Done"},{"name","Hotspot request approved"}});
     auto step=xml({{"keyword_edit_text","Hotspot request approved"},{"add_delete_keyword_icon","Add"},{"done_button","Done"}});
     auto on=xml({{"","Mobile Hotspot"},{"toggle_on","On"},{"toggle_off","Off"},{"button1","Done"}});
     auto name=xml({{"edit_routine_name","Hacksoft Bridge Hotspot"},{"done_button","Done"}});
     pages={xml({{"","Create routine"},{"","Add what will trigger this routine"}}),search,blank,
         xml({{"search_src_text","Notification"},{"","Notification received"}}),
         xml({{"app_selector","Apps"},{"specific_keywords",""}}),xml({{"menu_search","Search"}}),blank,
-        xml({{"search_src_text","Hacksoft"},{"","Hacksoft Bridge"}}),
-        xml({{"selected_view_title","Selected apps"},{"toolbar_custom_count_text","1"},{"","Hacksoft Bridge"},{"done_button","Done"}}),
+        xml({{"search_src_text","Hacksoft"},{"","Hacksoft Android Bridge"}}),
+        xml({{"selected_view_title","Selected apps"},{"toolbar_custom_count_text","1"},{"","Hacksoft Android Bridge"},{"done_button","Done"}}),
         app,step,step,step,app,xml({{"","Add what this routine will do"}}),search,blank,
         xml({{"search_src_text","Hotspot"},{"","Mobile Hotspot"}}),on,on,detail,name,name,
         xml({{"menu_add_routine","Create routine"},{"routine_main_item_title","Hacksoft Bridge Hotspot"}})};

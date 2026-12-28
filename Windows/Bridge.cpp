@@ -34,7 +34,7 @@ using std::wstring;
 using std::array;
 using std::vector;
 constexpr GUID service={0xf04c84b3,0xeaa3,0x4037,{0x98,0xd6,0x7b,0x9c,0x24,0x70,0xee,0x62}};
-constexpr wchar_t store[]=L"Software\\Hacksoft\\Bridge";
+constexpr wchar_t store[]=L"Software\\Hacksoft\\Android Bridge";
 constexpr wchar_t keyName[]=L"Hacksoft.Bridge.Signing.1";
 constexpr UINT Tray=WM_APP+1, Changed=WM_APP+2, KeyReady=WM_APP+3, Result=WM_APP+4;
 enum State{Off, Waiting, Pairing, Online};
@@ -368,7 +368,7 @@ void drawLight(const DRAWITEMSTRUCT& item){
 }
 wstring trayText(State bluetooth,const wstring& device,bool detected,bool joined,const wstring& ssid,
                  const wstring& models,bool logging,const wstring& speed={}){
-    wstring title=logging?L"Hacksoft Bridge · Logging":L"Hacksoft Bridge";
+    wstring title=logging?L"Hacksoft Android Bridge · Logging":L"Hacksoft Android Bridge";
     array<wstring,3> lines{
         wstring(L"\nBluetooth: ")+bridgeStateLabels[bluetooth],
         wstring(L"\nHotspot: ")+(joined?L"Connected":detected?L"Detected":L"Not detected"),
@@ -424,8 +424,12 @@ void iconUpdate(bool add=false){
 void detail(const wchar_t* text){SetDlgItemText(window,DETAILS,text);}
 void show(){ShowWindow(window,SW_RESTORE);SetForegroundWindow(window);}
 void button(int id,bool on){EnableWindow(GetDlgItem(window,id),on);}
+#include "Notifications.h"
 void apply(State next){
     state=next;
+    notices::Links connected;
+    if(next==Online)connected.emplace(std::to_wstring(phone),bluetoothLabel());
+    notices::changes.observe(notices::Bluetooth,connected,GetTickCount64());
     SetDlgItemText(window,STATE,bridgeStateLabels[next]);
     SetDlgItemText(window,POWER,next==Pairing?L"Cancel pairing":active?L"Turn off bridge":L"Turn on bridge");
     SetDlgItemText(window,TRUST,next==Pairing?L"Compare this code on your phone":L"Computer verification code");
@@ -466,12 +470,12 @@ void start(ULONGLONG addr,bool pairing){
     if(pairing)computerCode.clear();
     apply(pairing?Pairing:Waiting);
     detail(pairing?L"On the phone, choose Pair a computer and select this PC. Approve only if both codes match.":
-        L"Turn on the Hacksoft Bridge tile on your phone. The PC will reconnect automatically.");
+        L"Turn on the Hacksoft Android Bridge tile on your phone. The PC will reconnect automatically.");
     std::thread(worker,generation,addr,pairing).detach();
 }
 HMENU trayMenu(bool blocked){
     HMENU m=CreatePopupMenu();
-    AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Bridge");
+    AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Android Bridge");
     AppendMenu(m,MF_STRING,SCREEN_TOOLS,L"ADB && screen mirror");
     AppendMenu(m,MF_STRING,PACKAGE_TOOLS,L"Package manager");
     AppendMenu(m,MF_STRING,LOG_TOOLS,L"Android message log");
@@ -479,6 +483,7 @@ HMENU trayMenu(bool blocked){
     AppendMenu(m,MF_STRING,DEV_TOOLS,L"Device and files");
     AppendMenu(m,MF_STRING,SETUP_TOOLS,L"ADB setup");
     AppendMenu(m,MF_STRING,SETTINGS_TOOLS,L"Settings…");
+    AppendMenu(m,MF_STRING,MANUAL_OPEN,L"User manual");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING|(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Turn on mobile hotspot");
     AppendMenu(m,MF_STRING|(connectivity::canConnectAdb()?0:MF_GRAYED),TRAY_ADB,
@@ -487,7 +492,7 @@ HMENU trayMenu(bool blocked){
     AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
-    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,HOTSPOT,TRAY_ADB,SETUP_AUTO,POWER,QUITAPP})
+    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,MANUAL_OPEN,HOTSPOT,TRAY_ADB,SETUP_AUTO,POWER,QUITAPP})
         EnableMenuItem(m,id,MF_BYCOMMAND|MF_GRAYED);
     return m;
 }
@@ -520,6 +525,7 @@ HFONT face(int size){
 #include "Startup.h"
 #include "Connectivity.h"
 #include "ToolsUi.h"
+#include "Manual.h"
 #include "Onboarding.h"
 #include "Logcat.h"
 INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
@@ -529,7 +535,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         window=h;restartMessage=RegisterWindowMessageW(L"TaskbarCreated");theme();
         if(!trayLaunch&&(runSetup||!get<DWORD>(L"WelcomeComplete",RRF_RT_REG_DWORD,0)))
             PostMessage(h,WM_APP+57,0,0);
-        heading=face(16);fontCode=face(14);
+        heading=face(14);fontCode=face(14);
         SendDlgItemMessage(h,HEAD,WM_SETFONT,(WPARAM)heading,0);
         SendDlgItemMessage(h,CODE,WM_SETFONT,(WPARAM)fontCode,0);
         desktop::attach(h);
@@ -543,11 +549,11 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         }
         else {
             apply(Off);
-            detail(phone?L"Turn on the bridge to reconnect to your phone.":L"In Hacksoft Bridge on your phone, tap Pair a computer and select this PC. Then select the phone here and click Pair.");
+            detail(phone?L"Turn on the bridge to reconnect to your phone.":L"In Hacksoft Android Bridge on your phone, tap Pair a computer and select this PC. Then select the phone here and click Pair.");
         }
         return TRUE;
     }
-    case WM_TIMER:if(w==connectivity::tickId){connectivity::tick();return TRUE;}break;
+    case WM_TIMER:if(w==connectivity::tickId){connectivity::tick();notices::post(notices::changes.take(GetTickCount64()));return TRUE;}break;
     case WM_SETTINGCHANGE:theme();return TRUE;
     case WM_CTLCOLORDLG:return (INT_PTR)background;
     case WM_CTLCOLORSTATIC:{
@@ -600,7 +606,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             reset();apply(Off);
             detail(l=='K'?L"Windows could not open the signing key. Check your Windows account or pair again.":
                    l=='D'?L"Approval is missing. Forget the computer on the phone and pair both devices again.":
-                   L"Could not pair. On the phone select this PC in Hacksoft Bridge, then click Pair here within 90 seconds.");
+                   L"Could not pair. On the phone select this PC in Hacksoft Android Bridge, then click Pair here within 90 seconds.");
         }
         return TRUE;
     case WM_APP+57:
@@ -621,6 +627,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         case LOG_TOGGLE:logcat::toggle();break;
         case DEV_TOOLS:fileTools::open(h);break;
         case SETUP_TOOLS:installer::open(h);break;
+        case MANUAL_OPEN:manual::open(h);break;
         case SETTINGS_TOOLS:folders::open(h);break;
         case SETUP_AUTO:
             if(state!=Pairing)setup::open(h);
@@ -693,14 +700,17 @@ extern "C" __declspec(dllexport) int WINAPI HB_RunDesktopV1(HINSTANCE app,LPWSTR
     runSetup=wstring(argv)==L"--setup";
     auto singleton=CreateMutexW(nullptr,FALSE,L"Local\\Hacksoft.Bridge.Client.1");
     if(singleton && GetLastError()==ERROR_ALREADY_EXISTS){
-        auto prev=FindWindowW(L"#32770",L"Hacksoft Bridge");
+        auto prev=FindWindowW(L"#32770",L"Hacksoft Android Bridge");
         if(prev&&!trayLaunch){
             ShowWindow(prev,SW_RESTORE);SetForegroundWindow(GetLastActivePopup(prev));
             if(runSetup)PostMessage(prev,WM_APP+57,0,0);
         }
         return 0;
     }
-    preferences::initialize();
+    if(!preferences::initialize()){
+        MessageBoxW(nullptr,L"Could not move your settings. Check access to HKCU\\Software\\Hacksoft and try again.",L"Hacksoft Android Bridge",MB_ICONERROR);
+        return 4;
+    }
     InitCommonControls();
     auto mainWindow=CreateDialogParamW(app,MAKEINTRESOURCEW(IDD_MAIN),nullptr,dialog,0);
     if(!mainWindow)return 1;

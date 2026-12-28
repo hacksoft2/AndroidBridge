@@ -4,21 +4,22 @@ Unicode true
 !include "LogicLib.nsh"
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
-!define PRODUCT "Hacksoft Bridge"
-!define VERSION "1.3.2"
+!define PRODUCT "Hacksoft Android Bridge"
+!define VERSION "1.4.0"
 !define EXE "HacksoftBridge.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HacksoftBridge"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "${PRODUCT}"
-OutFile "..\Binaries\HacksoftBridge-Setup-${VERSION}-x64.exe"
+Caption "${PRODUCT} Setup"
+OutFile "..\Binaries\Hacksoft Android Bridge Setup ${VERSION} x64.exe"
 InstallDir ""
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAware true
-VIProductVersion 1.3.2.0
+VIProductVersion 1.4.0.0
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "Hacksoft"
-VIAddVersionKey "FileDescription" "Hacksoft Bridge setup for Windows x64"
+VIAddVersionKey "FileDescription" "${PRODUCT} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "Copyright Hacksoft"
@@ -26,7 +27,7 @@ VIAddVersionKey "LegalCopyright" "Copyright Hacksoft"
 !define MUI_ICON "bridge.ico"
 !define MUI_UNICON "bridge.ico"
 Page custom ChooseScope ConfirmScope
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Choose the folder for Hacksoft Bridge. Browse to select a different folder. For a shared installation, use a folder that other users can read but only administrators can change."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Choose the folder for Hacksoft Android Bridge. Browse to select a different folder. For a shared installation, use a folder that other users can read but only administrators can change."
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE ConfirmDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
@@ -34,8 +35,8 @@ Page custom OfferClose RequestExit
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--setup"
-!define MUI_FINISHPAGE_TEXT "Hacksoft Bridge is installed.$\r$\n$\r$\nOpen Bridge to set startup options or install the Android app over USB."
-!define MUI_FINISHPAGE_RUN_TEXT "Open Hacksoft Bridge"
+!define MUI_FINISHPAGE_TEXT "Hacksoft Android Bridge is installed.$\r$\n$\r$\nOpen Bridge to set startup options or install the Android app over USB."
+!define MUI_FINISHPAGE_RUN_TEXT "Open Hacksoft Android Bridge"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 UninstPage custom un.OfferClose un.RequestExit
@@ -59,7 +60,7 @@ Var CloseTicks
   !insertmacro CheckRunning
   ${If} $0 != 0
     SetErrorLevel 2
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Hacksoft Bridge is still running. No files were changed. Run setup interactively to close the app." /SD IDOK
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Hacksoft Android Bridge is still running. No files were changed. Run setup interactively to close the app." /SD IDOK
     Abort
   ${EndIf}
 !macroend
@@ -70,13 +71,13 @@ Function ${PREFIX}OfferClose
   ${If} $0 == 0
     Abort
   ${EndIf}
-  !insertmacro MUI_HEADER_TEXT "Close Bridge and continue" "Hacksoft Bridge is running on this PC."
+  !insertmacro MUI_HEADER_TEXT "Close Bridge and continue" "Hacksoft Android Bridge is running on this PC."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 2u 100% 40u "Setup can close Hacksoft Bridge for you. This ends the Bluetooth session and stops live logging. Your saved files, pairing and settings stay in place."
+  ${NSD_CreateLabel} 0 2u 100% 40u "Setup can close Hacksoft Android Bridge for you. This ends the Bluetooth session and stops live logging. Your saved files, pairing and settings stay in place."
   Pop $0
   ${NSD_CreateLabel} 0 51u 100% 56u "Choose Close app to continue, or Cancel to leave it running."
   Pop $CloseStatus
@@ -90,7 +91,9 @@ Function ${PREFIX}RequestExit
   ${If} $0 == 0
     Return
   ${EndIf}
-  FindWindow $1 "#32770" "Hacksoft Bridge"
+  FindWindow $1 "#32770" "Hacksoft Android Bridge"
+  StrCmp $1 0 0 +2
+    FindWindow $1 "#32770" "Hacksoft Bridge"
   StrCmp $1 0 cannotFind
   ; Match both the executable name and the Bridge controls before sending Exit.
   System::Call 'user32::GetWindowThreadProcessId(p r1, *i .r2)'
@@ -153,7 +156,7 @@ Var LocationError
 
 ; The interactive wizard stays in the original Windows account.
 Function ChooseScope
-  !insertmacro MUI_HEADER_TEXT "Who should use Hacksoft Bridge?" "Each Windows account keeps its own settings and pairing."
+  !insertmacro MUI_HEADER_TEXT "Who should use Hacksoft Android Bridge?" "Each Windows account keeps its own settings and pairing."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
@@ -184,15 +187,22 @@ Function LoadLocations
   ${If} $Machine == 1
     StrCpy $Previous $SharedPath
     StrCpy $Other $UserPath
-    StrCpy $INSTDIR "$PROGRAMFILES64\Hacksoft Bridge"
+    StrCpy $INSTDIR "$PROGRAMFILES64\Hacksoft\Android Bridge"
   ${Else}
     StrCpy $Previous $UserPath
     StrCpy $Other $SharedPath
-    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Hacksoft Bridge"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Hacksoft\Android Bridge"
+  ${EndIf}
+  ; Keep custom paths. Move only the former default for the chosen scope.
+  ${If} $Machine == 1
+    StrCmp $Previous "$PROGRAMFILES64\Hacksoft Bridge" doneLocations
+  ${Else}
+    StrCmp $Previous "$LOCALAPPDATA\Programs\Hacksoft Bridge" doneLocations
   ${EndIf}
   ${If} $Previous != ""
     StrCpy $INSTDIR "$Previous"
   ${EndIf}
+doneLocations:
 FunctionEnd
 
 Function ConfirmScope
@@ -216,7 +226,7 @@ Function ValidateLocation
   StrCpy $LocationError "The other installation uses that folder. Choose a separate folder."
   StrCmp $INSTDIR $Other invalid
   StrCmp $INSTDIR $Previous valid
-  StrCpy $LocationError "Choose an empty folder or create a new folder for Hacksoft Bridge."
+  StrCpy $LocationError "Choose an empty folder or create a new folder for Hacksoft Android Bridge."
   IfFileExists "$INSTDIR\*.*" 0 valid
   FindFirst $0 $1 "$INSTDIR\*.*"
 checkItem:
@@ -244,10 +254,10 @@ Function ConfirmDirectory
   ${EndIf}
   ${If} $Previous != ""
   ${AndIf} $Previous != $INSTDIR
-    MessageBox MB_YESNO|MB_ICONQUESTION "Move Hacksoft Bridge to $INSTDIR?$\r$\n$\r$\nAfter installation, setup removes the old app files from $Previous. Your preferences and pairing stay in place." IDYES +2
+    MessageBox MB_YESNO|MB_ICONQUESTION "Move Hacksoft Android Bridge to $INSTDIR?$\r$\n$\r$\nAfter installation, setup removes the old app files from $Previous. Your preferences and pairing stay in place." IDYES +2
       Abort
   ${ElseIf} $Machine != 1
-    MessageBox MB_YESNO|MB_ICONQUESTION "Install Hacksoft Bridge for this Windows account only?$\r$\n$\r$\n$INSTDIR" IDYES +2
+    MessageBox MB_YESNO|MB_ICONQUESTION "Install Hacksoft Android Bridge for this Windows account only?$\r$\n$\r$\n$INSTDIR" IDYES +2
       Abort
   ${EndIf}
 FunctionEnd
@@ -291,6 +301,8 @@ FunctionEnd
   Delete "${ROOT}\${EXE}"
   Delete "${ROOT}\LICENSE.txt"
   Delete "${ROOT}\MANUAL.md"
+  Delete "${ROOT}\ANDROID.md"
+  Delete "${ROOT}\POWERSHELL.md"
   Delete "${ROOT}\ThirdParty\android\LICENSE.TXT"
   Delete "${ROOT}\ThirdParty\android\THIRD-PARTY-NOTICES.TXT"
   Delete "${ROOT}\ThirdParty\dotnet\LICENSE.TXT"
@@ -302,7 +314,7 @@ FunctionEnd
   RMDir "${ROOT}"
 !macroend
 
-Section "Hacksoft Bridge"
+Section "Hacksoft Android Bridge"
   !insertmacro RequireStopped
   StrCpy $AppLabel "${PRODUCT}"
   StrCpy $Registration "${REGKEY}"
@@ -322,7 +334,7 @@ Section "Hacksoft Bridge"
 localOnly:
       StrCpy $Machine 0
       Call LoadLocations
-      nsDialogs::SelectFolderDialog "Install Hacksoft Bridge for your account" "$INSTDIR"
+      nsDialogs::SelectFolderDialog "Install Hacksoft Android Bridge for your account" "$INSTDIR"
       Pop $0
       StrCmp $0 error canceled
       StrCmp $0 "" canceled
@@ -363,6 +375,8 @@ failedMachine:
   File "${EXE}"
   File "..\LICENSE.txt"
   File "..\docs\MANUAL.md"
+  File "..\docs\ANDROID.md"
+  File /oname=POWERSHELL.md "..\PowerShell\HacksoftBridge\README.md"
   SetOutPath "$INSTDIR\ThirdParty\android"
   File "..\ThirdParty\android\*.TXT"
   SetOutPath "$INSTDIR\ThirdParty\dotnet"
@@ -381,6 +395,13 @@ failedMachine:
   IfErrors failedWrite
   WriteRegStr SHCTX "$Registration" "DisplayVersion" "${VERSION}"
   IfErrors failedWrite
+  ${If} $Previous != ""
+    ${If} $Machine == 1
+      Delete "$SMPROGRAMS\Hacksoft Bridge (all users).lnk"
+    ${Else}
+      Delete "$SMPROGRAMS\Hacksoft Bridge.lnk"
+    ${EndIf}
+  ${EndIf}
   ${If} $Previous != ""
   ${AndIf} $Previous != $INSTDIR
   ${AndIf} ${FileExists} "$Previous\Uninstall.exe"

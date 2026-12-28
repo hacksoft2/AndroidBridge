@@ -19,7 +19,7 @@ wstring command(const wstring& path,Restore action=Restore::None){
 wstring executable(){
     wchar_t path[32768]{};
     DWORD count=GetModuleFileNameW(nullptr,path,32768);
-    setup::require(count&&count<32768,L"Windows could not locate Hacksoft Bridge.");
+    setup::require(count&&count<32768,L"Windows could not locate Hacksoft Android Bridge.");
     return path;
 }
 wstring registered(const wchar_t* subkey=runKey){

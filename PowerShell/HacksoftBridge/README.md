@@ -39,3 +39,23 @@ Use `-Record .\capture.mp4` or a new MKV path for recording. Rechecking the crop
 The module has its own commands. It does not replace your script files or use Phone Link automation. If an existing script is on PATH, installing the module alone can leave the script first. Run `Import-Module HacksoftBridge` in each session, or put that line in your PowerShell profile after installation. Run `Get-Command Connect-ADB, Connect-Hotspot -All` to see the order. You can also use `HacksoftBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
 
 [Project, build instructions and license](https://github.com/hacksoft2/HacksoftBridge)
+
+## Offline help
+
+Run `Get-Help HacksoftBridge\Connect-ADB -Full` for connection modes, examples and mirror options. Use `Get-Help Start-ADBMirror -Parameter AutoTrim` for a single mirror option. The six commands that change a connection or mirror accept `-WhatIf` to preview the action and `-Confirm` to ask before it runs.
+
+## Command reference
+
+- Get-ADBDevice lists authorized phones. Unlock the intended phone and approve the debugging prompt if you see a warning.
+- Get-HotspotProfile lists saved Windows Wi-Fi profiles. Check which profile belongs to your phone.
+- Connect-Hotspot joins the saved profile. Add -WiFiOnly if the phone is already broadcasting and no Bluetooth request is needed.
+- Connect-ADB tries USB, wireless ADB and then hotspot in Auto mode. Use -Mode to choose one route. Add -RequestHotspot to request activation on fallback. Use -StartScrcpy for mirroring.
+- Disconnect-ADB closes one IP connection. It leaves the shared server running.
+- Start-ADBMirror opens scrcpy for an authorized connection.
+- Update-ADBCrop detects the bars again and restarts a non-recording mirror on the same connection.
+- Stop-ADBMirror closes the mirror owned by this PowerShell process. It keeps ADB connected.
+- Get-ADBShortcut reads the shortcuts for the selected scrcpy version.
+
+## Mirror options
+
+Use -ViewOnly to disable input or -ScreenOff to turn off the phone display. Use -AudioOnPC to forward audio. Use -AutoTrim to detect black bars or -TrimTop and -TrimBottom to specify pixels. Use -Rotation with 0, 90, 180 or 270 degrees. Use -FitHeight for a proportional fit or -Fullscreen for the entire screen. Use -WindowWidth and -WindowHeight for initial dimensions, and -Borderless to remove the frame. Use -MaxSize to limit the longer video edge and -MaxFps for a frame-rate limit. Use -Record with a new MP4 or MKV file. Stop the mirror before you close PowerShell so the recording can finish.

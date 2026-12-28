@@ -41,13 +41,21 @@ rates[0]^=1;
 if(Proof.Verify(key,frame[..33],frame[33],signature,rates))throw new InvalidDataException("Accepted altered rate");
 Console.WriteLine("Verified signed Wi-Fi rates and notification visibility");
 var legacy=TrustedComputers.Load(null,"01:02:03:04:05:06","Laptop",Convert.ToBase64String(key));
-var first=legacy.Selected;
+var first=legacy.Find("01:02:03:04:05:06");
 if(first==null||legacy.Add(first.Address,"Again",Convert.ToBase64String(other))||
     !legacy.Add("01:02:03:04:05:07","Laptop",Convert.ToBase64String(other)))throw new InvalidDataException("Pairing migration");
-var second=legacy.Selected;
+var second=legacy.Find("01:02:03:04:05:07");
 var saved=TrustedComputers.Load(legacy.Encode());
-if(second==null||second.Label==first.Label||saved.Selected!=second||saved.All.Count!=2||
-   !saved.Select(first)||!saved.Forget(second)||saved.Selected!=first||saved.All.Count!=1||
-   saved.Forget(second)||!saved.Forget(first)||TrustedComputers.Load(saved.Encode(),first.Address,first.Name,first.Key).Selected!=null)
+if(second==null||second.Label==first.Label||saved.Find(second.Address)!=second||saved.Find(first.Address)!=first||
+    saved.Find("01:02:03:04:05:08")!=null||saved.All.Count!=2)throw new InvalidDataException("Trust lookup");
+var connected=new ActiveComputers<TrustedComputer>();
+connected.Focus(first);
+connected.Focus(second);
+if(connected.Displayed!=second||!connected.Has(first))throw new InvalidDataException("Second session");
+connected.Focus(first);
+if(connected.Displayed!=first||!connected.Has(second))throw new InvalidDataException("Request focus");
+if(!connected.Remove(first)||connected.Displayed!=second||connected.Has(first)||
+    !saved.Forget(first)||saved.Contains(first.Address)||saved.Find(second.Address)!=second||
+    saved.Forget(first)||!saved.Forget(second)||TrustedComputers.Load(saved.Encode(),first.Address,first.Name,first.Key).All.Count!=0)
     throw new InvalidDataException("Per-computer removal");
-Console.WriteLine("Verified migration, duplicate protection, selection and individual removal");
+Console.WriteLine("Verified migration, trust lookup, concurrent connections, request focus and individual removal");

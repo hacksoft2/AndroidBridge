@@ -1,19 +1,19 @@
-# Hacksoft Bridge
+# Hacksoft Android Bridge
 
-Hacksoft Bridge lets a Windows PC ask a paired Android phone to turn on its mobile hotspot over Bluetooth. The PC can then join the saved Wi-Fi network and reconnect ADB. The Bluetooth request works even when the PC has no Internet connection.
+Hacksoft Android Bridge lets a Windows PC ask a paired Android phone to turn on its mobile hotspot over Bluetooth. The PC can then join the saved Wi-Fi network and reconnect ADB. The Bluetooth request works even when the PC has no Internet connection.
 
-[Download version 1.3.2](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.3.2) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+[Download version 1.4.0](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.4.0) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
 
 ## Install a prebuilt package
 
 | Download | Use |
 | --- | --- |
-| [Windows installer](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.3.2/HacksoftBridge-Setup-1.3.2-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
-| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.3.2/HacksoftBridge-Portable-1.3.2-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
-| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.3.2/HacksoftBridge-PowerShell-1.3.2-x64.zip) | Use [nine PowerShell commands](PowerShell/HacksoftBridge/README.md) with the same native DLL. |
-| [Android APK 1.0.3](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.3.2/HacksoftBridge-1.0.3.apk) | Install the companion directly on your phone. |
+| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/Hacksoft-Android-Bridge-Setup-1.4.0-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
+| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-Portable-1.4.0-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
+| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-PowerShell-1.4.0-x64.zip) | Use [nine PowerShell commands](PowerShell/HacksoftBridge/README.md) with the same native DLL. |
+| [Android APK 1.0.4](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/HacksoftBridge-1.0.4.apk) | Install the companion directly on your phone. |
 
-Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.3.2/SHA256.txt).
+Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.4.0/SHA256.txt).
 
 1. Run the installer. Choose **All users on this PC** or **Only my Windows account**. Keep the suggested folder or use **Browse** to select another one. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
 2. Pair the devices in Bluetooth settings. Open Bridge on both devices. Allow **Nearby devices** and notifications on the phone.
@@ -25,11 +25,15 @@ For automatic connection after a restart, select **Settings → Start with Windo
 
 On Android, tap **Add bridge tile** for quick access. Tap the tile to turn the listener on or off. Hold it to open the app. Turning the listener off leaves the hotspot unchanged.
 
+Select **User manual** in Windows to search the Windows, Android and PowerShell guides offline. On the phone, tap **User manual** to read the [Android guide](docs/ANDROID.md). The default shared installation folder is `%ProgramFiles%\Hacksoft\Android Bridge`. The executable, APK package ID and PowerShell module name are unchanged.
+
 ## Connection status
 
-Hover over the Windows tray icon to see the Bluetooth phone, the hotspot name and the authorized ADB models on separate lines. Expand the Android notification to see the paired PC, hotspot, negotiated Wi-Fi receive and transmit rates, and ADB route. On Android, [save multiple computers](docs/MANUAL.md#manage-saved-computers), select one at a time, or forget one without removing the others. Bridge can show USB, wireless, hotspot or simultaneous connections. [How status is verified](docs/MANUAL.md#connection-notification)
+Windows sends a notification when the Bluetooth bridge connects, the PC joins the phone hotspot, ADB connects or scrcpy starts mirroring. Events that occur together can share a notification.
 
-Windows and PowerShell share [per-user settings](docs/MANUAL.md#windows-settings) under `HKCU\Software\Hacksoft\Bridge`. Version 1.3.2 moves existing settings into `Scrcpy`, `WiFi` and `ADB` subkeys.
+Hover over the Windows tray icon to see the Bluetooth phone, the hotspot name and the authorized ADB models on separate lines. Expand the Android notification to see the paired PC, hotspot, negotiated Wi-Fi receive and transmit rates, and ADB route. On Android, [save multiple computers](docs/MANUAL.md#manage-saved-computers), accept connections automatically from each approved PC, and forget one without removing the others. Bridge can show USB, wireless, hotspot or simultaneous connections. [How status is verified](docs/MANUAL.md#connection-notification)
+
+Windows and PowerShell share [per-user settings](docs/MANUAL.md#windows-settings) under `HKCU\Software\Hacksoft\Android Bridge`. The first launch moves your earlier settings, including the `Scrcpy`, `WiFi` and `ADB` subkeys.
 
 ## Windows tools
 
@@ -98,7 +102,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.0.3 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.3.2-x64.exe`. The installer requires a signed 1.0.3 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.0.4 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.4.0 x64.exe`. The installer requires a signed 1.0.4 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ### Build the optional PowerShell module
 

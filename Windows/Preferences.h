@@ -72,9 +72,32 @@ void migrate(const wstring& base){
         if(result==ERROR_SUCCESS&&!subkeys&&!values)RegDeleteKeyW(HKEY_CURRENT_USER,old.c_str());
     }
 }
-void initialize(){
-    static const bool ready=[](){migrate(store);return true;}();
-    (void)ready;
+// Rename the whole tree atomically. Never merge two accounts' pairing data.
+bool moveRoot(const wchar_t* publisher){
+    HKEY parent{};
+    auto result=RegOpenKeyExW(HKEY_CURRENT_USER,publisher,0,KEY_READ|KEY_WRITE,&parent);
+    if(result==ERROR_FILE_NOT_FOUND)return true;
+    if(result!=ERROR_SUCCESS)return false;
+    HKEY current{};
+    result=RegOpenKeyExW(parent,L"Android Bridge",0,KEY_READ,&current);
+    if(result==ERROR_SUCCESS)RegCloseKey(current);
+    else if(result==ERROR_FILE_NOT_FOUND){
+        result=RegRenameKey(parent,L"Bridge",L"Android Bridge");
+        if(result!=ERROR_SUCCESS&&result!=ERROR_FILE_NOT_FOUND){
+            // Another Bridge process may have completed the rename first.
+            result=RegOpenKeyExW(parent,L"Android Bridge",0,KEY_READ,&current);
+            if(result==ERROR_SUCCESS)RegCloseKey(current);
+        }else result=ERROR_SUCCESS;
+    }
+    RegCloseKey(parent);
+    return result==ERROR_SUCCESS;
+}
+bool initialize(){
+    static const bool ready=[](){
+        if(!moveRoot(L"Software\\Hacksoft"))return false;
+        migrate(store);return true;
+    }();
+    return ready;
 }
 wstring read(const wstring& legacy){
     auto e=find(legacy);wstring value;

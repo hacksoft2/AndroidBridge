@@ -174,7 +174,8 @@ struct Screen {
     bool correctRule()const{
         bool filters=false;
         for(auto& n:nodes)
-            if(same(n.text,L"Apps: Hacksoft Bridge\nNotifications: “Hotspot request approved”"))filters=true;
+            if(same(n.text,L"Apps: Hacksoft Android Bridge\nNotifications: “Hotspot request approved”")||
+               same(n.text,L"Apps: Hacksoft Bridge\nNotifications: “Hotspot request approved”"))filters=true;
         return filters&&has(L"Notification received")&&has(L"Mobile Hotspot")&&has(L"On")&&!has(L"Off");
     }
 };
@@ -277,7 +278,7 @@ struct Routine {
         require(arch.find(L"arm64-v8a")!=wstring::npos,label+L"The current APK requires ARM64. Nothing was changed.");
         require(same(brand,L"samsung"),label+L"This phone does not use Samsung Modes and Routines. Automatic setup is not available for this brand. Nothing was changed.");
         require(shell(L"am get-current-user")==L"0",L"Switch to the primary Android user before setup.");
-        require(shell(L"pm path --user 0 ca.hacksoft.bridge").find(L"package:")==0,L"Install Hacksoft Bridge on the selected phone first.");
+        require(shell(L"pm path --user 0 ca.hacksoft.bridge").find(L"package:")==0,L"Install Hacksoft Android Bridge on the selected phone first.");
         auto route=shell(L"cmd package resolve-activity --brief --user 0 -a com.samsung.android.app.routines.action.SETTINGS -p com.samsung.android.app.routines");
         require(route.find(L"com.samsung.android.app.routines/")!=wstring::npos,label+L"Samsung Modes and Routines is unavailable. Nothing was changed.");
         auto unlocked=[this](){
@@ -300,13 +301,13 @@ struct Routine {
         }
         auto grants=shell(L"dumpsys package ca.hacksoft.bridge | grep 'android.permission.POST_NOTIFICATIONS: granted=true' || true");
         if(grants.empty()){
-            progress(L"Allow notifications for Hacksoft Bridge on your phone. Setup will continue after you approve.");
+            progress(L"Allow notifications for Hacksoft Android Bridge on your phone. Setup will continue after you approve.");
             shell(L"am start --user 0 -W -a android.settings.APP_NOTIFICATION_SETTINGS --es android.provider.extra.APP_PACKAGE ca.hacksoft.bridge");
             for(int i=0;i<65&&grants.empty();++i){
                 pause(1300);
                 grants=shell(L"dumpsys package ca.hacksoft.bridge | grep 'android.permission.POST_NOTIFICATIONS: granted=true' || true");
             }
-            require(!grants.empty(),L"Hacksoft Bridge needs notifications for the routine. Setup stopped.");
+            require(!grants.empty(),L"Hacksoft Android Bridge needs notifications for the routine. Setup stopped.");
         }
     }
     void searchText(const wstring& phrase){
@@ -359,17 +360,18 @@ struct Routine {
         choose(L"app_selector",L"menu_search");
         press(L"menu_search");see(L"search_src_text");
         searchText(L"Hacksoft");
-        choose(L"Hacksoft Bridge",L"selected_view_title");
-        require(page.field(L"toolbar_custom_count_text",L"1")&&page.has(L"Hacksoft Bridge"),L"Could not select only Hacksoft Bridge. Nothing was saved.");
+        const wchar_t* appName=page.has(L"Hacksoft Android Bridge")?L"Hacksoft Android Bridge":L"Hacksoft Bridge";
+        choose(appName,L"selected_view_title");
+        require(page.field(L"toolbar_custom_count_text",L"1")&&page.has(appName),L"Could not select only Hacksoft Android Bridge. Nothing was saved.");
         choose(L"done_button",L"specific_keywords");
-        require(page.field(L"app_selected_text",L"Hacksoft Bridge"),L"App filter did not match. Nothing was saved.");
-        progress(L"Restricting the trigger to signed hotspot requests from Hacksoft Bridge.");
+        require(page.field(L"app_selected_text",appName),L"App filter did not match. Nothing was saved.");
+        progress(L"Restricting the trigger to signed hotspot requests from Hacksoft Android Bridge.");
         choose(L"specific_keywords",L"keyword_edit_text");
         input(L"text Hotspot%srequest%sapproved");see(L"keyword_edit_text");
         require(page.field(L"keyword_edit_text",trigger),L"Keyword entry failed. Nothing was saved.");
         choose(L"add_delete_keyword_icon",L"done_button");
         choose(L"done_button",L"app_selected_text");
-        require(page.field(L"app_selected_text",L"Hacksoft Bridge")&&page.field(L"name",trigger),L"Could not confirm both notification filters. Nothing was saved.");
+        require(page.field(L"app_selected_text",appName)&&page.field(L"name",trigger),L"Could not confirm both notification filters. Nothing was saved.");
         choose(L"done_button",L"Add what this routine will do");
         progress(L"Setting Mobile Hotspot to On. Setup will check both filters and the action before saving.");
         choose(L"Add what this routine will do",L"action_search");
@@ -391,14 +393,14 @@ struct Routine {
     }
     wstring run(){
         prepare();
-        progress(L"Checking the selected phone for an existing Hacksoft Bridge routine.");
+        progress(L"Checking the selected phone for an existing Hacksoft Android Bridge routine.");
         home();
         auto match=inspect();
         if(match==Outcome::Conflict)return L"A routine named Hacksoft Bridge Hotspot exists. Its filters or action could not be verified. Review it on the phone. No duplicate was created.";
         if(match==Outcome::Possible)return L"Samsung found a matching name or approval phrase. Review the existing routine on the phone. No duplicate was created.";
         bool ready=permission();
         access();
-        if(match==Outcome::Already)return L"Already set up. The Hacksoft Bridge app filter, approval phrase and Mobile Hotspot → On action match. No duplicate was created.";
+        if(match==Outcome::Already)return L"Already set up. The Hacksoft Android Bridge app filter, approval phrase and Mobile Hotspot → On action match. No duplicate was created.";
         if(!ready||shell(L"dumpsys window | grep mCurrentFocus").find(packageName)==wstring::npos){
             home();
             if(inspect()!=Outcome::Created)return L"A matching rule already exists. No duplicate was created.";
