@@ -129,7 +129,48 @@ void connectionTests(){
     result=mirror::awaitNetwork(false,cancel,[]{return false;},gateway,[&]{++requests;},[&]{cancel=true;});
     check(result.empty()&&requests==1);
 }
+void trayAndThemeTests(){
+    auto luminance=[](COLORREF color){
+        auto linear=[](int value){
+            double x=value/255.0;
+            return x<=0.04045?x/12.92:std::pow((x+0.055)/1.055,2.4);
+        };
+        return 0.2126*linear(GetRValue(color))+0.7152*linear(GetGValue(color))+0.0722*linear(GetBValue(color));
+    };
+    for(bool night:{true,false}){
+        auto bg=luminance(night?RGB(18,32,45):RGB(243,248,252));
+        for(bool enabled:{true,false}){
+            auto fg=luminance(desktop::checkText(night,enabled));
+            check((std::max(fg,bg)+0.05)/(std::min(fg,bg)+0.05)>=4.5);
+        }
+    }
+    for(bool blocked:{false,true}){
+        auto m=trayMenu(blocked);
+        int i=0;
+        while(i<GetMenuItemCount(m)&&GetMenuItemID(m,i)!=HOTSPOT)++i;
+        check(GetMenuItemID(m,i+1)==TRAY_ADB);
+        wchar_t item[64]{};
+        GetMenuStringW(m,HOTSPOT,item,_countof(item),MF_BYCOMMAND);
+        check(wstring(item)==L"Turn on mobile hotspot");
+        GetMenuStringW(m,TRAY_ADB,item,_countof(item),MF_BYCOMMAND);
+        check(wstring(item)==L"Connect ADB");
+        check(((GetMenuState(m,TRAY_ADB,MF_BYCOMMAND)&MF_GRAYED)!=0)==blocked);
+        DestroyMenu(m);
+    }
+    joiningHotspot=true;check(!connectivity::canConnectAdb());joiningHotspot=false;
+}
 void automationTests(){
+    // A status repaint previously erased the bottom of Settings on startup.
+    HWND header=CreateDialogParamW(GetModuleHandleW(nullptr),MAKEINTRESOURCEW(IDD_MAIN),nullptr,nullptr,0);
+    check(header!=nullptr);
+    desktop::attach(header);
+    for(int label:{HEAD,STATE})for(int buttonId:{SETTINGS_TOOLS,HIDEAPP,QUITAPP}){
+        RECT a{},b{},overlap{};
+        check(GetWindowRect(GetDlgItem(header,label),&a)&&GetWindowRect(GetDlgItem(header,buttonId),&b));
+        check(!IntersectRect(&overlap,&a,&b)&&a.right<b.left);
+    }
+    DestroyWindow(header);
+    trayAndThemeTests();
     connectionTests();
     setupWizardTests();
     for(auto dpi:{96,120,144,192,240,288})for(auto screen:{SIZE{800,600},SIZE{1280,720},SIZE{1920,1080},SIZE{1080,1920},SIZE{3840,2160}}){
@@ -153,10 +194,36 @@ void automationTests(){
     check(files.size()==2&&files[0].folder&&files[1].name==L"photo 1.jpg");
     auto summary=fileTools::overview(L"Demo phone\n16\n36\n/data 2097152 1048576 1048576 50%\n  level: 92\n");
     check(summary.find(L"92%")!=wstring::npos&&summary.find(L"1 GiB")!=wstring::npos);
+    auto candidates=mirror::phones(L"one device model:Fold_Test transport_id:1\ntwo device model:Fold_Test transport_id:2\nthree device model:Phone transport_id:3\n");
+    check(native::selectPhone(candidates,L"",L"phone").serial==L"three");
+    check(native::selectPhone(candidates,L"two",L"").model()==L"Fold Test");
+    for(auto model:{L"Fold Test",L"Missing"}){
+        bool refused=false;
+        try{native::selectPhone(candidates,L"",model);}catch(const Stop&){refused=true;}
+        check(refused);
+    }
+    auto env=mirror::childEnvironment(L"C:\\Test Folder\\adb.exe");
+    int paths=0;
+    for(auto ptr=env.data();*ptr;ptr+=wcslen(ptr)+1)
+        if(!_wcsnicmp(ptr,L"ADB=",4)){++paths;check(wstring(ptr)==L"ADB=C:\\Test Folder\\adb.exe");}
+    check(paths==1&&env.back()==0);
     vector<BYTE> invalid(installer::sizeWanted);
     check(!installer::verified(invalid));
     // Opt-in integration test. Never switch the active ADB or start its server.
     wchar_t network[8]{};
+    invalid.resize(installer::screenSize);
+    check(!installer::verifiedScreen(invalid)&&!mirror::validScrcpy(L"scrcpy.exe")&&!mirror::validScrcpy(L"C:\\Windows\\notepad.exe"));
+    if(GetEnvironmentVariableW(L"HB_TEST_SCRCPY_DOWNLOAD",network,8)==1&&network[0]==L'1'){
+        std::atomic<bool> stop{false};std::atomic<DWORD> received{0};
+        auto folder=std::filesystem::temp_directory_path()/toolsUi::guid();
+        check(std::filesystem::create_directory(folder));
+        try{
+            auto exe=installer::installScreen(folder,stop,received);
+            check(mirror::validScrcpy(exe)&&received==installer::screenSize);
+            received=0;check(installer::installScreen(folder,stop,received)==exe&&!received);
+        }catch(...){std::filesystem::remove_all(folder);throw;}
+        std::filesystem::remove_all(folder);
+    }
     if(GetEnvironmentVariableW(L"HB_TEST_TOOLS_DOWNLOAD",network,8)==1&&network[0]==L'1'){
         std::atomic<bool> stop{false};std::atomic<DWORD> received{0};
         auto archive=installer::download(stop,received);

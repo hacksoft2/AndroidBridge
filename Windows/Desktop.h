@@ -1,6 +1,9 @@
 #pragma once
 #include <map>
 #include <cmath>
+#include <uxtheme.h>
+#include <vsstyle.h>
+#pragma comment(lib,"uxtheme")
 // Size from the original resource coordinates on every monitor change.
 // Preserve readable text when a window must scroll to fit the work area.
 namespace desktop {
@@ -133,10 +136,60 @@ struct Layout {
         if(r.left<0||r.right>view.right)scroll(SB_HORZ,-1,r.left<0?r.left:r.right-view.right);
     }
 };
+// Themed checkboxes draw their own captions and can ignore WM_CTLCOLORSTATIC.
+// Keep the native button for input, check state and accessibility.
+constexpr COLORREF checkText(bool night,bool enabled){
+    if(night)return enabled?RGB(240,246,252):RGB(177,196,211);
+    return enabled?RGB(17,45,63):RGB(83,101,117);
+}
+bool paintCheck(const NMCUSTOMDRAW& draw){
+    if(draw.dwDrawStage!=CDDS_PREPAINT)return false;
+    HWND box=draw.hdr.hwndFrom;
+    wchar_t kind[16]{};
+    if((GetWindowLongPtrW(box,GWL_STYLE)&BS_TYPEMASK)!=BS_AUTOCHECKBOX||
+       !GetClassNameW(box,kind,_countof(kind))||_wcsicmp(kind,L"Button"))return false;
+    HIGHCONTRASTW contrast{sizeof contrast};
+    if(SystemParametersInfoW(SPI_GETHIGHCONTRAST,sizeof contrast,&contrast,0)&&
+       (contrast.dwFlags&HCF_HIGHCONTRASTON))return false;
+    auto dc=draw.hdc;
+    auto style=GetWindowTheme(box);
+    if(!style)return false;
+    bool enabled=IsWindowEnabled(box)!=FALSE;
+    int stateId=SendMessageW(box,BM_GETCHECK,0,0)==BST_CHECKED?CBS_CHECKEDNORMAL:CBS_UNCHECKEDNORMAL;
+    if(!enabled)stateId+=CBS_UNCHECKEDDISABLED-CBS_UNCHECKEDNORMAL;
+    else if(draw.uItemState&CDIS_SELECTED)stateId+=CBS_UNCHECKEDPRESSED-CBS_UNCHECKEDNORMAL;
+    else if(draw.uItemState&CDIS_HOT)stateId+=CBS_UNCHECKEDHOT-CBS_UNCHECKEDNORMAL;
+    RECT row{};GetClientRect(box,&row);
+    SIZE size{};
+    if(FAILED(GetThemePartSize(style,dc,BP_CHECKBOX,stateId,nullptr,TS_TRUE,&size)))return false;
+    int top=(row.bottom-size.cy)/2;
+    RECT mark{0,top,size.cx,top+size.cy};
+    FillRect(dc,&row,background);
+    if(FAILED(DrawThemeBackground(style,dc,BP_CHECKBOX,stateId,&mark,nullptr)))return false;
+    int saved=SaveDC(dc);
+    if(!saved)return false;
+    SelectObject(dc,(HFONT)SendMessageW(box,WM_GETFONT,0,0));
+    SetBkMode(dc,TRANSPARENT);
+    SetTextColor(dc,checkText(dark,enabled));
+    wchar_t label[512]{};GetWindowTextW(box,label,_countof(label));
+    row.left=size.cx+MulDiv(5,GetDpiForWindow(box),96);
+    auto cues=SendMessageW(box,WM_QUERYUISTATE,0,0);
+    DrawTextW(dc,label,-1,&row,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|
+              ((cues&UISF_HIDEACCEL)?DT_HIDEPREFIX:0));
+    if(GetFocus()==box&&!(cues&UISF_HIDEFOCUS)){
+        row.left-=2;
+        DrawFocusRect(dc,&row);
+    }
+    RestoreDC(dc,saved);
+    return true;
+}
 constexpr UINT adjust=WM_APP+46,reveal=WM_APP+47;
 LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l,UINT_PTR cookie,DWORD_PTR data){
     auto p=(Layout*)data;
     switch(msg){
+    case WM_NOTIFY:
+        if(l&&((NMHDR*)l)->code==NM_CUSTOMDRAW&&paintCheck(*(NMCUSTOMDRAW*)l))return CDRF_SKIPDEFAULT;
+        break;
     case WM_NCDESTROY:RemoveWindowSubclass(h,proc,cookie);delete p;break;
     case WM_DPICHANGED:p->adapt(LOWORD(w),*(RECT*)l,false);return 0;
     case WM_SETTINGCHANGE:case WM_DISPLAYCHANGE:case WM_EXITSIZEMOVE:

@@ -163,17 +163,20 @@ struct PhoneSetup:Panel{
     }
 };
 struct Welcome:Panel{
+    installer::ScreenChoice screen;
     bool next=false;
     void init()override{
+        screen.load(h);
         SendDlgItemMessage(h,W_TITLE,WM_SETFONT,(WPARAM)heading,0);
         startup::load(h,W_STARTUP,!connectivity::manualOnly());
     }
     void command(int id,int event)override{
         if(event!=BN_CLICKED)return;
+        if(screen.handle(h,id,event))return;
         if(id==W_STARTUP||id==START_HOTSPOT){startup::update(h,W_STARTUP,!connectivity::manualOnly());return;}
         if(id==W_LATER){close();return;}
         if(id!=W_NEXT&&id!=W_FINISH)return;
-        startup::commit(h,W_STARTUP,!connectivity::manualOnly());
+        screen.save();startup::commit(h,W_STARTUP,!connectivity::manualOnly());
         require(RegSetKeyValueW(HKEY_CURRENT_USER,store,L"WelcomeComplete",REG_DWORD,&completed,sizeof(completed))==ERROR_SUCCESS,
             L"Could not save setup progress for this Windows account.");
         next=id==W_NEXT;EndDialog(h,1);

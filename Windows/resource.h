@@ -25,6 +25,7 @@
 #define LOG_TOOLS 118
 #define LOG_TOGGLE 121
 #define SETTINGS_TOOLS 122
+#define TRAY_ADB 123
 #define DT_FOLDER 542
 #define LC_SOURCE 515
 #define IDD_FOLDERS 570
@@ -61,6 +62,13 @@
 #define NET_INFO 607
 #define START_HOTSPOT 608
 #define START_ADB 609
+#define SC_PATH 610
+#define SC_PICK 611
+#define SC_INSTALL 612
+#define SC_AUTO 613
+#define SC_CAPTION 614
+#define IDD_GETSCRCPY 615
+#define SC_PROGRESS 616
 #define IDD_LOGCAT 500
 #define LC_TITLE 501
 #define LC_DEVICE 502

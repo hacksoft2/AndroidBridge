@@ -392,12 +392,63 @@ void reply(LPARAM response){
         detail(response=='R'?L"Please wait 10 seconds before requesting the hotspot again.":
                response=='M'?L"Hotspot unconfirmed. Check the phone or the Samsung routine.":
                mainRequest?L"Phone hotspot on. Automatic Wi-Fi joining is off in Settings.":
-                           L"Phone hotspot on. The ADB window is connecting Wi-Fi.");
+                           L"Phone hotspot on. Connecting to Wi-Fi for ADB.");
     }
     if(mainRequest&&mode==Restore::None&&!IsWindowVisible(window))show();
 }
+// The tray shortcut uses the same Auto operation as the ADB window. Do not
+// inherit a manual endpoint, start scrcpy, or overwrite the user's mode.
+inline std::future<mirror::Reply> quickJob;
+inline std::atomic<bool> cancelQuick{false};
+bool adbBusy(){return quickJob.valid();}
+bool canConnectAdb(){
+    return !adbBusy()&&!joiningHotspot&&!standalone&&!sendHotspot&&state!=Pairing;
+}
+mirror::Settings quickSettings(bool online,bool joined){
+    mirror::Settings settings;
+    if(manualOnly()&&!joined)return settings;
+    settings.profile=explicitProfile();
+    if(settings.profile.empty()&&read(L"Profile selected")!=L"none"){
+        auto ssid=cachedName();
+        if(ssid.empty())settings.profile=read(L"WiFi");
+        else{
+            Wifi wifi;
+            settings.profile=profileFor(ssid,nearby(wifi),wifi);
+        }
+    }
+    settings.request=online&&!joined&&read(std::to_wstring(M_BRIDGE))==L"1";
+    return settings;
+}
+void adbResult(bool success,const wstring& status){
+    detail(status.c_str());
+    if(IsWindowVisible(window)&&!IsIconic(window))return;
+    NOTIFYICONDATAW note{};
+    note.cbSize=sizeof note;note.hWnd=window;note.uID=tray.uID;note.uFlags=NIF_INFO;
+    note.dwInfoFlags=(success?NIIF_INFO:NIIF_WARNING)|NIIF_NOSOUND;
+    wcscpy_s(note.szInfoTitle,L"Hacksoft Bridge");
+    wcscpy_s(note.szInfo,success?L"ADB connected.":L"Could not connect ADB. Open Hacksoft Bridge for details.");
+    Shell_NotifyIconW(NIM_MODIFY,&note);
+}
+void connectAdb(){
+    if(!canConnectAdb())return;
+    cancelQuick=false;
+    try{
+        quickJob=std::async(std::launch::async,[online=state==Online,joined=joinedWifi]{
+            auto settings=quickSettings(online,joined);
+            return mirror::Operation{settings,cancelQuick,{},{}}.run(M_GO);
+        });
+        detail(L"Connecting ADB in Auto mode…");
+    }catch(...){adbResult(false,L"Could not start the ADB connection. Try again.");}
+}
 void tick(){
     using namespace std::chrono;
+    if(quickJob.valid()&&quickJob.wait_for(milliseconds(0))==std::future_status::ready){
+        try{
+            auto result=quickJob.get();
+            if(!cancelQuick)adbResult(result.success,result.status);
+        }catch(...){if(!cancelQuick)adbResult(false,L"Could not check ADB. Open ADB setup and check Platform-Tools.");}
+        nextProbe=0;
+    }
     if(joinJob.valid()&&joinJob.wait_for(milliseconds(0))==std::future_status::ready){
         auto result=joinJob.get();joiningHotspot=false;
         button(HOTSPOT,state==Online);
@@ -434,6 +485,7 @@ void tick(){
     }
 }
 void cancel(){
+    cancelQuick=true;
     signIn={};requestMode=Restore::None;
     cancelJoin=true;standalone=false;confirmedUntil=0;nextProbe=0;
 }

@@ -21,7 +21,14 @@ wstring read(const wstring& key){
 void write(const wstring& key,const wstring& val){
     RegSetKeyValueW(HKEY_CURRENT_USER,prefs,key.c_str(),REG_SZ,val.c_str(),(DWORD)((val.size()+1)*2));
 }
-struct Phone {wstring id,serial,label;bool wireless=false;};
+struct Phone {
+    wstring id,serial,label;
+    bool wireless=false;
+    wstring model()const{
+        auto start=label.find_first_not_of(L" ",label.find(L' ')),end=label.rfind(L"  ·  ");
+        return start<end?label.substr(start,end-start):L"";
+    }
+};
 bool validAddress(const wstring& address){
     auto split=address.rfind(L':');
     if(split==wstring::npos||split==0||split+1==address.size())return false;
@@ -116,8 +123,10 @@ struct Wifi{
         auto address=gateway(id,name);if(!address.empty())return address;
         if(request){
             DWORD_PTR result=0;
-            require(SendMessageTimeoutW(window,WM_APP+18,0,0,SMTO_ABORTIFHUNG,1500,&result)&&result,
-                L"The Bluetooth bridge must be connected before requesting the hotspot.");
+            // The tray process owns the paired Bluetooth session, also for module callers.
+            auto host=window?window:FindWindowW(L"#32770",L"Hacksoft Bridge");
+            require(host&&SendMessageTimeoutW(host,WM_APP+18,0,0,SMTO_ABORTIFHUNG,1500,&result)&&result,
+                L"Open Hacksoft Bridge and connect Bluetooth before requesting the hotspot.");
         }
         WLAN_CONNECTION_PARAMETERS params{};params.wlanConnectionMode=wlan_connection_mode_profile;
         params.strProfile=name.c_str();params.dot11BssType=dot11_BSS_type_infrastructure;
@@ -129,7 +138,16 @@ struct Wifi{
         throw Stop{L"Could not confirm the selected Wi-Fi profile and gateway. Check the profile, Windows location access and the phone hotspot."};
     }
 };
-wstring scrcpy(){
+constexpr wchar_t scrcpyFolder[]=L"scrcpy-win64-v5.2";
+constexpr wchar_t scrcpyKey[]=L"Scrcpy executable";
+wstring managedScrcpy(){return managedRoot()+L"\\"+scrcpyFolder+L"\\scrcpy.exe";}
+bool validScrcpy(const wstring& path){
+    if(path.empty()||path.size()>=1024||PathIsRelativeW(path.c_str())||PathIsUNCW(path.c_str())||
+       path.find(L'"')!=wstring::npos||_wcsicmp(PathFindFileNameW(path.c_str()),L"scrcpy.exe"))return false;
+    auto attributes=GetFileAttributesW(path.c_str());
+    return attributes!=INVALID_FILE_ATTRIBUTES&&!(attributes&FILE_ATTRIBUTE_DIRECTORY);
+}
+wstring automaticScrcpy(){
     wchar_t value[32768]{};
     auto len=GetEnvironmentVariableW(L"PATH",value,32768);
     if(len&&len<32768){
@@ -139,12 +157,19 @@ wstring scrcpy(){
             if(entry.size()>1&&entry.front()=='"'&&entry.back()=='"')entry=entry.substr(1,entry.size()-2);
             if(entry.empty()||PathIsRelativeW(entry.c_str())||PathIsUNCW(entry.c_str()))continue;
             auto file=entry+L"\\scrcpy.exe";
-            if(GetFileAttributesW(file.c_str())!=INVALID_FILE_ATTRIBUTES)return file;
+            if(validScrcpy(file))return file;
         }
     }
     wstring file=L"C:\\Tools\\ADB\\SCRCPY\\scrcpy.exe";
-    require(GetFileAttributesW(file.c_str())!=INVALID_FILE_ATTRIBUTES,L"Install scrcpy on PATH or in C:\\Tools\\ADB\\SCRCPY.");
-    return file;
+    if(validScrcpy(file))return file;
+    file=managedScrcpy();
+    return validScrcpy(file)?file:L"";
+}
+wstring scrcpy(){
+    auto path=read(scrcpyKey);
+    if(path.empty())path=automaticScrcpy();
+    require(validScrcpy(path),L"Open Settings to install scrcpy or browse to scrcpy.exe.");
+    return path;
 }
 struct Frame{int w=0,h=0;int edge[4]{};};
 struct ComInit{HRESULT result=CoInitializeEx(nullptr,COINIT_MULTITHREADED);~ComInit(){if(SUCCEEDED(result))CoUninitialize();}};
@@ -262,6 +287,20 @@ struct Reply {
     Phone target;
     bool scanned=false,success=false;
 };
+// Give scrcpy the SDK path without changing the host process environment.
+vector<wchar_t> childEnvironment(const wstring& adb){
+    auto block=GetEnvironmentStringsW();
+    require(block!=nullptr,L"Cannot read the Windows environment.");
+    std::unique_ptr<wchar_t,decltype(&FreeEnvironmentStringsW)> guard(block,FreeEnvironmentStringsW);
+    vector<wstring> entries{L"ADB="+adb};
+    for(auto p=block;*p;p+=wcslen(p)+1)
+        if(_wcsnicmp(p,L"ADB=",4)!=0)entries.emplace_back(p);
+    std::sort(entries.begin(),entries.end(),[](auto& a,auto& b){return _wcsicmp(a.c_str(),b.c_str())<0;});
+    vector<wchar_t> data;
+    for(auto& item:entries)data.insert(data.end(),item.c_str(),item.c_str()+item.size()+1);
+    data.push_back(0);
+    return data;
+}
 struct Operation {
     Settings s;
     const std::atomic<bool>& cancel;
@@ -416,6 +455,7 @@ struct Operation {
     }
     void launch(const Phone& p,bool recheck){
         auto exe=scrcpy();
+        auto environment=childEnvironment(adb);
         auto picture=geometry(p);
         auto cmd=L"\""+exe+L"\" --serial \""+p.serial+L"\""+argsFor(s,picture);
         require(!cancel,L"Canceled.");
@@ -432,9 +472,8 @@ struct Operation {
             file.h=CreateFileW(s.record.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
             require(file.h!=INVALID_HANDLE_VALUE,L"Choose an unused recording filename. Existing files are never overwritten.");
         }
-        SetEnvironmentVariableW(L"ADB",adb.c_str());
         STARTUPINFOW si{};si.cb=sizeof si;PROCESS_INFORMATION pi{};
-        if(!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW,nullptr,
+        if(!CreateProcessW(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,CREATE_NO_WINDOW|CREATE_UNICODE_ENVIRONMENT,environment.data(),
                 exe.substr(0,exe.rfind(L'\\')).c_str(),&si,&pi)){
             if(!s.record.empty())DeleteFileW(s.record.c_str());
             throw Stop{L"Windows could not start scrcpy."};

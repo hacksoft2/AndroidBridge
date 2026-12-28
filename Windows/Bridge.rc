@@ -1,15 +1,21 @@
 #include <windows.h>
 #include "resource.h"
 #pragma code_page(65001)
+#ifndef HB_DLL
 BRIDGEICON ICON "bridge.ico"
 #ifdef INCLUDE_PHONE
 PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
+#endif
 1 VERSIONINFO
-FILEVERSION 1,2,4,0
-PRODUCTVERSION 1,2,4,0
+FILEVERSION 1,3,0,0
+PRODUCTVERSION 1,3,0,0
 FILEOS 0x40004
+#ifdef HB_DLL
+FILETYPE 2
+#else
 FILETYPE 1
+#endif
 BEGIN
     BLOCK "StringFileInfo"
     BEGIN
@@ -17,10 +23,14 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Bridge"
-            VALUE "FileVersion", "1.2.4"
+            VALUE "FileVersion", "1.3.0"
+#ifdef HB_DLL
+            VALUE "OriginalFilename", "HacksoftBridge.Core.dll"
+#else
             VALUE "OriginalFilename", "HacksoftBridge.exe"
+#endif
             VALUE "ProductName", "Hacksoft Bridge"
-            VALUE "ProductVersion", "1.2.4"
+            VALUE "ProductVersion", "1.3.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -28,7 +38,10 @@ BEGIN
         VALUE "Translation", 0x0409, 1200
     END
 END
+#ifndef HB_DLL
+#ifndef HB_LAYOUT_TEST
 PK_LABELS RCDATA "obj\\PackageLabels.jar"
+#endif
 IDD_MIRROR DIALOGEX 0,0,608,294
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "ADB and screen mirror"
@@ -168,21 +181,34 @@ BEGIN
     PUSHBUTTON "Install Platform-Tools",IN_GO,12,209,191,21
     PUSHBUTTON "Close",IDCANCEL,211,209,121,21
 END
-IDD_WELCOME DIALOGEX 0,0,403,233
+IDD_GETSCRCPY DIALOGEX 0,0,311,99
+STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Install scrcpy"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Downloading scrcpy from Genymobile on GitHub…",SC_PROGRESS,12,12,287,44,SS_NOPREFIX
+    PUSHBUTTON "Cancel",IDCANCEL,196,65,103,21
+END
+IDD_WELCOME DIALOGEX 0,0,403,309
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Set up Hacksoft Bridge"
 FONT 9, "Segoe UI"
 BEGIN
     LTEXT "Welcome to Hacksoft Bridge",W_TITLE,15,12,373,24
-    LTEXT "Choose how Bridge starts on this PC. You can change this later in Settings.",-1,16,43,371,25
-    AUTOCHECKBOX "Start with Windows",W_STARTUP,16,72,365,18
-    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,28,92,360,17
-    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,41,111,346,17
-    LTEXT "Bridge starts in the tray. Reconnecting needs a paired phone and a saved Wi-Fi profile. It can switch networks and use mobile data.",-1,16,135,371,30
-    LTEXT "Next, you can install the Android app over USB or skip phone setup.",-1,16,169,371,19
-    PUSHBUTTON "Decide later",W_LATER,15,198,96,22
-    PUSHBUTTON "Save and finish",W_FINISH,170,198,105,22
-    DEFPUSHBUTTON "Next",W_NEXT,282,198,106,22
+    LTEXT "Choose how Bridge starts on this PC. You can change this later in Settings.",-1,16,41,371,20
+    AUTOCHECKBOX "Start with Windows",W_STARTUP,16,62,365,18
+    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,28,82,360,17
+    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,41,101,346,17
+    LTEXT "Bridge starts in the tray. Reconnecting needs a paired phone and a saved Wi-Fi profile. It can switch networks and use mobile data.",-1,16,123,371,30
+    LTEXT "Screen mirroring · scrcpy (optional)",SC_CAPTION,16,161,371,14
+    EDITTEXT SC_PATH,16,177,297,32,ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    PUSHBUTTON "Browse…",SC_PICK,319,177,68,21
+    PUSHBUTTON "Install scrcpy 5.2",SC_INSTALL,16,215,133,20
+    PUSHBUTTON "Use automatic detection",SC_AUTO,156,215,157,20
+    LTEXT "Next, you can install the Android app over USB or skip phone setup.",-1,16,247,371,19
+    PUSHBUTTON "Decide later",W_LATER,15,274,96,22
+    PUSHBUTTON "Save and finish",W_FINISH,170,274,105,22
+    DEFPUSHBUTTON "Next",W_NEXT,282,274,106,22
 END
 IDD_PHONE DIALOGEX 0,0,432,259
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
@@ -210,28 +236,33 @@ BEGIN
     DEFPUSHBUTTON "Continue",NET_OPEN,12,127,210,22
     PUSHBUTTON "Cancel",IDCANCEL,228,127,122,22
 END
-IDD_FOLDERS DIALOGEX 0,0,409,301
+IDD_FOLDERS DIALOGEX 0,0,574,275
 STYLE DS_SETFONT | DS_CENTER | DS_MODALFRAME | WS_POPUP | WS_CAPTION | WS_SYSMENU
 CAPTION "Hacksoft Bridge settings"
 FONT 9, "Segoe UI"
 BEGIN
-    LTEXT "Screenshot folder",-1,12,12,381,14
-    EDITTEXT FL_SHOT,12,28,305,18,ES_AUTOHSCROLL | ES_READONLY
-    PUSHBUTTON "Browse…",FL_PICK_SHOT,323,27,74,20
-    LTEXT "Android log folder  ·  logcat and dmesg",-1,12,55,381,14
-    EDITTEXT FL_LOG,12,71,305,18,ES_AUTOHSCROLL | ES_READONLY
-    PUSHBUTTON "Browse…",FL_PICK_LOG,323,70,74,20
-    AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,12,102,245,18
-    PUSHBUTTON "Run setup wizard…",FL_SETUP,264,101,133,20
-    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,25,122,371,17
-    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,38,141,358,17
-    LTEXT "Wi-Fi after Request mobile hotspot",-1,12,165,358,14
-    COMBOBOX FL_WIFI,12,181,245,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    PUSHBUTTON "Read from phone",FL_DETECT,264,180,133,20
-    LTEXT "Automatic uses the phone’s hotspot name or saved ADB profile. Reconnecting at sign-in requires a saved network and can switch Wi-Fi networks and use mobile data.",FL_STATUS,12,209,385,48,SS_NOPREFIX
-    PUSHBUTTON "Restore defaults",FL_DEFAULT,12,265,120,22
-    DEFPUSHBUTTON "Save",FL_SAVE,196,265,96,22
-    PUSHBUTTON "Cancel",IDCANCEL,299,265,98,22
+    LTEXT "Screenshot folder",-1,14,13,261,14
+    EDITTEXT FL_SHOT,14,30,197,18,ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Browse…",FL_PICK_SHOT,216,29,60,20
+    LTEXT "Android log folder  ·  logcat and dmesg",-1,14,62,262,14
+    EDITTEXT FL_LOG,14,79,197,18,ES_AUTOHSCROLL | ES_READONLY
+    PUSHBUTTON "Browse…",FL_PICK_LOG,216,78,60,20
+    AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,14,122,263,18
+    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,26,144,251,18
+    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,38,166,239,18
+    PUSHBUTTON "Run setup wizard…",FL_SETUP,14,199,133,20
+    LTEXT "Screen mirroring · scrcpy",SC_CAPTION,296,13,264,14
+    EDITTEXT SC_PATH,296,30,198,39,ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
+    PUSHBUTTON "Browse…",SC_PICK,500,29,60,20
+    PUSHBUTTON "Install scrcpy 5.2",SC_INSTALL,296,78,114,20
+    PUSHBUTTON "Use automatic detection",SC_AUTO,417,78,143,20
+    LTEXT "Wi-Fi when turning on the mobile hotspot",-1,296,121,264,14
+    COMBOBOX FL_WIFI,296,139,162,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
+    PUSHBUTTON "Read from phone",FL_DETECT,464,138,96,20
+    LTEXT "Automatic uses the phone’s hotspot name or saved ADB profile. Reconnecting at sign-in requires a saved network and can switch Wi-Fi networks and use mobile data.",FL_STATUS,296,167,264,60,SS_NOPREFIX
+    PUSHBUTTON "Restore defaults",FL_DEFAULT,14,239,120,22
+    DEFPUSHBUTTON "Save",FL_SAVE,359,239,96,22
+    PUSHBUTTON "Cancel",IDCANCEL,462,239,98,22
 END
 IDD_MAIN DIALOGEX 0,0,500,251
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
@@ -240,7 +271,7 @@ FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
     CONTROL "",MARK,"STATIC",SS_OWNERDRAW,13,9,30,26
     LTEXT "Hacksoft Bridge",HEAD,48,7,164,21
-    LTEXT "Starting…",STATE,49,28,250,15
+    LTEXT "Starting…",STATE,49,28,163,15
     PUSHBUTTON "Settings…",SETTINGS_TOOLS,218,13,87,21
     PUSHBUTTON "Hide in tray",HIDEAPP,311,13,91,21
     PUSHBUTTON "Exit",QUITAPP,408,13,78,21
@@ -256,7 +287,7 @@ BEGIN
     LTEXT "",DETAILS,24,170,246,42,SS_NOPREFIX
     LTEXT "",CONNECTIVITY,24,214,246,16,SS_NOPREFIX
     GROUPBOX "Mobile hotspot",-1,291,47,195,68
-    DEFPUSHBUTTON "Request mobile hotspot",HOTSPOT,301,60,175,21
+    DEFPUSHBUTTON "Turn on mobile hotspot",HOTSPOT,301,60,175,21
     PUSHBUTTON "Set up automatic hotspot",SETUP_AUTO,301,86,175,21
     GROUPBOX "Android tools",-1,291,120,195,116
     PUSHBUTTON "ADB && screen mirror",SCREEN_TOOLS,301,132,175,21
@@ -306,3 +337,4 @@ BEGIN
     PUSHBUTTON "Continue",SETUP_NEXT,16,173,136,22
     PUSHBUTTON "Cancel",IDCANCEL,162,173,136,22
 END
+#endif

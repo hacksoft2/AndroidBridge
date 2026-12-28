@@ -166,18 +166,18 @@ bool verified(vector<BYTE>& data){
         0xcc,0x22,0xfd,0x6f,0xf5,0xbe,0xfd,0x37,0x87,0xc4,0x34,0x8a,0x9f,0xe4,0xf0,0x9d};
     return sha(data.data(),(ULONG)data.size())==digest;
 }
-vector<BYTE> download(const std::atomic<bool>& cancel,std::atomic<DWORD>& received){
-    const auto failure=L"Could not download Platform-Tools from Google. Check your Internet connection and try again.";
+vector<BYTE> fetch(const std::atomic<bool>& cancel,std::atomic<DWORD>& received,
+        const wchar_t* host,const wchar_t* path,DWORD expected,const wchar_t* failure){
     Internet session{WinHttpOpen(L"HacksoftBridge/1",WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,nullptr,nullptr,0)};
     require(session.value&&WinHttpSetTimeouts(session.value,8000,8000,12000,12000),failure);
-    Internet connection{WinHttpConnect(session.value,L"dl.google.com",INTERNET_DEFAULT_HTTPS_PORT,0)};
+    Internet connection{WinHttpConnect(session.value,host,INTERNET_DEFAULT_HTTPS_PORT,0)};
     require(connection.value!=nullptr,failure);
-    Internet request{WinHttpOpenRequest(connection.value,L"GET",L"/android/repository/platform-tools_r37.0.3-win.zip",nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
+    Internet request{WinHttpOpenRequest(connection.value,L"GET",path,nullptr,nullptr,nullptr,WINHTTP_FLAG_SECURE)};
     DWORD status=0,len=sizeof status;
     require(request.value&&WinHttpSendRequest(request.value,nullptr,0,nullptr,0,0,0)&&
         WinHttpReceiveResponse(request.value,nullptr)&&WinHttpQueryHeaders(request.value,
         WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER,nullptr,&status,&len,nullptr)&&status==200,failure);
-    vector<BYTE> data(sizeWanted+1);
+    vector<BYTE> data(expected+1);
     DWORD total=0;
     while(total<data.size()){
         DWORD got=0;
@@ -186,25 +186,111 @@ vector<BYTE> download(const std::atomic<bool>& cancel,std::atomic<DWORD>& receiv
         total+=got;received=total;
     }
     data.resize(total);
+    return data;
+}
+vector<BYTE> download(const std::atomic<bool>& cancel,std::atomic<DWORD>& received){
+    auto data=fetch(cancel,received,L"dl.google.com",L"/android/repository/platform-tools_r37.0.3-win.zip",sizeWanted,
+        L"Could not download Platform-Tools from Google. Check your Internet connection and try again.");
     require(verified(data),L"Google archive verification failed. The active tools are unchanged.");
     return data;
 }
-void extract(const fs::path& dir,const vector<BYTE>& data,const std::atomic<bool>& cancel){
+void unpack(const fs::path& dir,const vector<BYTE>& data,const std::atomic<bool>& cancel){
     auto file=dir/L"tools.zip";
     Handle dest;
     dest.h=CreateFileW(file.c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     DWORD written=0;
     require(dest.h!=INVALID_HANDLE_VALUE&&WriteFile(dest.h,data.data(),(DWORD)data.size(),&written,nullptr)&&
-        written==data.size(),L"Cannot save Platform-Tools. Check available disk space.");
+        written==data.size(),L"Cannot save the download. Check available disk space.");
     dest.close();
     wchar_t sys[MAX_PATH]{};GetSystemDirectoryW(sys,MAX_PATH);
     runAdb(wstring(sys)+L"\\tar.exe",L"-xf \""+file.wstring()+L"\" -C \""+dir.wstring()+L"\"",cancel,45000);
     fs::remove(file);
+}
+void extract(const fs::path& dir,const vector<BYTE>& data,const std::atomic<bool>& cancel){
+    unpack(dir,data,cancel);
     for(auto name:{L"adb.exe",L"fastboot.exe",L"AdbWinApi.dll",L"AdbWinUsbApi.dll",L"NOTICE.txt"})
         require(fs::is_regular_file(dir/L"platform-tools"/name),L"Platform-Tools extraction failed.");
     auto info=runAdb((dir/L"platform-tools"/L"adb.exe").wstring(),L"version",cancel);
     require(info.find("37.0.3")!=string::npos,L"ADB did not report the expected version.");
 }
+constexpr DWORD screenSize=11573683;
+bool verifiedScreen(vector<BYTE>& data){
+    constexpr array<BYTE,32> digest={0xf5,0xf7,0x0e,0xd1,0xf7,0xfa,0x09,0x57,0x7f,0x1b,0x6d,0x79,0x74,0x36,0x23,0xbf,0xd5,0x2f,0x32,0x5c,0x5e,0x4d,0x3c,0x37,0xee,0xc6,0x77,0x1d,0x82,0x34,0xe0,0xfa};
+    return data.size()==screenSize&&sha(data.data(),screenSize)==digest;
+}
+wstring installScreen(const fs::path& root,const std::atomic<bool>& cancel,std::atomic<DWORD>& received){
+    auto dest=root/mirror::scrcpyFolder;
+    auto exe=(dest/L"scrcpy.exe").wstring();
+    if(mirror::validScrcpy(exe))return exe;
+    require(!fs::exists(dest),L"The scrcpy folder is incomplete. Rename it or browse to another copy.");
+    auto data=fetch(cancel,received,L"github.com",L"/Genymobile/scrcpy/releases/download/v5.2/scrcpy-win64-v5.2.zip",
+        screenSize,L"Could not download scrcpy from GitHub. Check your Internet connection and try again.");
+    require(verifiedScreen(data),L"The scrcpy download failed verification. Your selection is unchanged.");
+    auto stage=root/guid();
+    require(!cancel&&fs::create_directories(stage),L"Cannot create the scrcpy folder.");
+    std::error_code ec;
+    try{
+        unpack(stage,data,cancel);
+        auto dir=stage/mirror::scrcpyFolder;
+        for(auto name:{L"scrcpy.exe",L"scrcpy-server",L"SDL3.dll"})
+            require(fs::is_regular_file(dir/name),L"Could not extract the scrcpy files.");
+        auto version=runAdb((dir/L"scrcpy.exe").wstring(),L"--version",cancel);
+        require(!cancel&&version.find("scrcpy 5.2")!=string::npos,L"Cannot confirm the scrcpy version.");
+        fs::rename(dir,dest);
+    }catch(...){fs::remove_all(stage,ec);throw;}
+    fs::remove(stage,ec);
+    return exe;
+}
+struct ScreenInstall:Panel {
+    std::atomic<DWORD> received{0};
+    wstring installed;
+    void init()override{begin([this]{installed=installScreen(managedRoot(),cancel,received);});}
+    void command(int,int)override{}
+    void progress()override{
+        auto n=received.load();
+        text(SC_PROGRESS,closing?L"Canceling…":n>=screenSize?L"Checking and extracting scrcpy…":
+            L"Downloading scrcpy from Genymobile on GitHub…  "+to_wstring(n*100/screenSize)+L"%");
+    }
+    void finish(const wstring& error)override{
+        if(error.empty())EndDialog(h,IDOK);
+        else{text(SC_PROGRESS,error);text(IDCANCEL,L"Close");}
+    }
+};
+struct ScreenChoice {
+    wstring selected;
+    void refresh(HWND h){
+        auto path=selected.empty()?mirror::automaticScrcpy():selected;
+        SetDlgItemTextW(h,SC_CAPTION,!path.empty()&&!mirror::validScrcpy(path)?L"scrcpy · File unavailable":
+            selected.empty()?L"Screen mirroring · scrcpy (automatic)":L"Screen mirroring · scrcpy (selected)");
+        SetDlgItemTextW(h,SC_PATH,path.empty()?L"No scrcpy.exe found. Browse or install scrcpy.":path.c_str());
+        SetDlgItemTextW(h,SC_INSTALL,mirror::validScrcpy(mirror::managedScrcpy())?L"Use installed 5.2":L"Install scrcpy 5.2");
+        EnableWindow(GetDlgItem(h,SC_AUTO),!selected.empty());
+    }
+    void load(HWND h){selected=mirror::read(mirror::scrcpyKey);refresh(h);}
+    void save(){
+        if(selected==mirror::read(mirror::scrcpyKey))return;
+        require(selected.empty()||mirror::validScrcpy(selected),L"Select an available local scrcpy.exe.");
+        require(RegSetKeyValueW(HKEY_CURRENT_USER,mirror::prefs,mirror::scrcpyKey,REG_SZ,selected.c_str(),
+            (DWORD)((selected.size()+1)*sizeof(wchar_t)))==ERROR_SUCCESS,L"Could not save the scrcpy path.");
+    }
+    bool handle(HWND h,int id,int event){
+        if(event!=BN_CLICKED)return false;
+        if(id==SC_AUTO)selected.clear();
+        else if(id==SC_PICK){
+            wchar_t file[1024]{};
+            OPENFILENAMEW pick{sizeof pick};pick.hwndOwner=h;pick.lpstrFile=file;pick.nMaxFile=1024;
+            pick.lpstrFilter=L"scrcpy.exe\0scrcpy.exe\0\0";pick.lpstrTitle=L"Choose scrcpy.exe";
+            pick.Flags=OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+            if(!GetOpenFileNameW(&pick))return true;
+            require(mirror::validScrcpy(file),L"Select a local file named scrcpy.exe.");
+            selected=file;
+        }else if(id==SC_INSTALL){
+            ScreenInstall page;page.show(h,IDD_GETSCRCPY);
+            if(!page.closing&&!page.installed.empty())selected=page.installed;
+        }else return false;
+        refresh(h);return true;
+    }
+};
 struct Install:Panel {
     std::atomic<DWORD> received{0};
     void refresh(){
@@ -289,6 +375,7 @@ wstring newFile(bool image,bool kernel=false){
     return (fs::path(dir(image))/name).wstring();
 }
 struct Settings:Panel {
+    installer::ScreenChoice screen;
     wstring shot,log,ssid,detected;
     vector<wstring> wifiProfiles;
     void profiles(const wstring& preference){
@@ -311,7 +398,7 @@ struct Settings:Panel {
     }
     void display(){text(FL_SHOT,shot);text(FL_LOG,log);}
     void init()override{
-        shot=dir(true);log=dir(false);display();
+        screen.load(h);shot=dir(true);log=dir(false);display();
         ssid=connectivity::cachedName();profiles(connectivity::preferred());
         startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
     }
@@ -334,26 +421,27 @@ struct Settings:Panel {
         wstring next(raw);CoTaskMemFree(raw);ensure(next);path=next;display();
     }
     void command(int id,int event)override{
+        if(screen.handle(h,id,event))return;
         if((id==FL_WIFI&&event==CBN_SELCHANGE)||id==FL_STARTUP||id==START_HOTSPOT){
             startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);return;
         }
         if(event!=BN_CLICKED)return;
         if(id==FL_SETUP){
-            onboarding::open(h);
+            onboarding::open(h);screen.load(h);
             startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
         }
         if(id==FL_DETECT){
             detected.clear();text(FL_STATUS,L"Reading only the configured Wi-Fi name from the authorized Android phone…");
-            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
+            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
             begin([this]{detected=connectivity::singlePhoneName(cancel);});return;
         }
         if(id==FL_PICK_SHOT)choose(shot);
         if(id==FL_PICK_LOG)choose(log);
-        if(id==FL_DEFAULT){shot=defaultDir(true);log=defaultDir(false);display();ssid.clear();profiles(L"");
+        if(id==FL_DEFAULT){screen.selected.clear();screen.refresh(h);shot=defaultDir(true);log=defaultDir(false);display();ssid.clear();profiles(L"");
             CheckDlgButton(h,START_HOTSPOT,BST_UNCHECKED);startup::update(h,FL_STARTUP,true);
         }
         if(id==FL_SAVE){
-            ensure(shot);ensure(log);
+            ensure(shot);ensure(log);screen.save();
             auto profileIndex=index(FL_WIFI);
             if(profileIndex>=0){
                 mirror::write(L"Phone SSID",ssid);
@@ -371,7 +459,8 @@ struct Settings:Panel {
         }
     }
     void finish(const wstring& error)override{
-        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
+        for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
+        screen.refresh(h);
         startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);
         if(!error.empty()){text(FL_STATUS,error);return;}
         ssid=detected;profiles(L"");startup::update(h,FL_STARTUP,true);

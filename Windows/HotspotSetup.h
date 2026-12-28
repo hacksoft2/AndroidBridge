@@ -405,7 +405,7 @@ struct Routine {
             if(inspect()!=Outcome::Created)return L"A matching rule already exists. No duplicate was created.";
         }
         create();
-        return L"Created Hacksoft Bridge Hotspot. Keep the phone tile and notifications enabled. Pair the PC and phone if needed, then use Request mobile hotspot.";
+        return L"Created Hacksoft Bridge Hotspot. Keep the phone tile and notifications enabled. Pair the PC and phone if needed, then select Turn on mobile hotspot.";
     }
 };
 

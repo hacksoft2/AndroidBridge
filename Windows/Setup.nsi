@@ -5,7 +5,7 @@ Unicode true
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
 !define PRODUCT "Hacksoft Bridge"
-!define VERSION "1.2.4"
+!define VERSION "1.3.0"
 !define EXE "HacksoftBridge.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HacksoftBridge"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
@@ -15,7 +15,7 @@ InstallDir ""
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAware true
-VIProductVersion 1.2.4.0
+VIProductVersion 1.3.0.0
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "Hacksoft"
 VIAddVersionKey "FileDescription" "Hacksoft Bridge setup for Windows x64"
@@ -287,6 +287,7 @@ Function .onInit
 FunctionEnd
 
 !macro RemoveAppFiles ROOT
+  Delete "${ROOT}\HacksoftBridge.Core.dll"
   Delete "${ROOT}\${EXE}"
   Delete "${ROOT}\LICENSE.txt"
   Delete "${ROOT}\MANUAL.md"
@@ -340,6 +341,7 @@ localOnly:
       StrCmp $0 "${VERSION}" 0 failedMachine
       ReadRegStr $0 HKLM "${REGKEY}AllUsers" "InstallLocation"
       StrCmp $0 $INSTDIR 0 failedMachine
+      IfFileExists "$INSTDIR\HacksoftBridge.Core.dll" 0 failedMachine
       IfFileExists "$INSTDIR\${EXE}" complete failedMachine
 canceled:
       SetErrorLevel 1
@@ -357,6 +359,7 @@ failedMachine:
   ${EndIf}
   ClearErrors
   SetOutPath "$INSTDIR"
+  File "HacksoftBridge.Core.dll"
   File "${EXE}"
   File "..\LICENSE.txt"
   File "..\docs\MANUAL.md"

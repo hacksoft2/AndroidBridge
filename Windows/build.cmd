@@ -47,7 +47,9 @@ if /i "%~1"=="installer" goto missingPhone
 echo Building the Windows tools without the optional embedded APK.
 :resources
 rc /nologo %RFLAGS% Bridge.rc || goto fail
-cl %CFLAGS% Bridge.cpp Bridge.res /Fe:HacksoftBridge.exe /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf || goto fail
+rc /nologo /d HB_DLL /fo obj\Core.res Bridge.rc || goto fail
+cl %CFLAGS% /LD Bridge.cpp obj\Core.res /Fe:HacksoftBridge.Core.dll /link /MANIFEST:EMBED /IMPLIB:obj\Bridge.lib /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf || goto fail
+cl %CFLAGS% Launcher.cpp Bridge.res /Fe:HacksoftBridge.exe /link /SUBSYSTEM:WINDOWS /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /guard:cf || goto fail
 if /i "%~1"=="installer" (
     if not defined MAKENSIS set "MAKENSIS=makensis.exe"
     goto installer
@@ -61,7 +63,8 @@ goto ok
 echo Set HB_PHONE_APK to the absolute path of the signed Hacksoft Bridge 1.0.2 APK.
 goto fail
 :test
-cl %CFLAGS% ..\Tests\Generate.cpp /Fe:Generate.exe /link /SUBSYSTEM:CONSOLE || goto fail
+rc /nologo /d HB_LAYOUT_TEST /fo obj\Layout.res Bridge.rc || goto fail
+cl %CFLAGS% ..\Tests\Generate.cpp obj\Layout.res /Fe:Generate.exe /link /IMPLIB:obj\Generate.lib /SUBSYSTEM:CONSOLE || goto fail
 Generate.exe > obj\test-vectors.txt || goto fail
 set "DOTNET=dotnet.exe"
 if exist "%ProgramFiles%\dotnet\dotnet.exe" set "DOTNET=%ProgramFiles%\dotnet\dotnet.exe"

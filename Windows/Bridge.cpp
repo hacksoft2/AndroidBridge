@@ -48,7 +48,7 @@ static bool hotspotActive=false,joinedWifi=false,joiningHotspot=false;
 static std::atomic<bool> adbActive{false},cancelJoin{false};
 constexpr int connectivityIndex(bool hotspot,bool adb){return (hotspot?1:0)|(adb?2:0);}
 constexpr COLORREF networkColors[]={RGB(106,119,135),RGB(24,131,236),RGB(163,92,238),RGB(0,172,104)};
-namespace connectivity { void cancel(); }
+namespace connectivity { void cancel(); bool canConnectAdb(); bool adbBusy(); }
 static HFONT heading,fontCode;
 static HBRUSH background;
 static bool dark, trayLaunch=false, runSetup=false;
@@ -371,9 +371,7 @@ void start(ULONGLONG addr,bool pairing){
         L"Turn on the Hacksoft Bridge tile on your phone. The PC will reconnect automatically.");
     std::thread(worker,generation,addr,pairing).detach();
 }
-void menu(){
-    const bool blocked=!IsWindowEnabled(window);
-    POINT pt;GetCursorPos(&pt);SetForegroundWindow(blocked?GetLastActivePopup(window):window);
+HMENU trayMenu(bool blocked){
     HMENU m=CreatePopupMenu();
     AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Bridge");
     AppendMenu(m,MF_STRING,SCREEN_TOOLS,L"ADB && screen mirror");
@@ -384,13 +382,21 @@ void menu(){
     AppendMenu(m,MF_STRING,SETUP_TOOLS,L"ADB setup");
     AppendMenu(m,MF_STRING,SETTINGS_TOOLS,L"Settings…");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
-    AppendMenu(m,MF_STRING|(state==Online&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Request mobile hotspot");
+    AppendMenu(m,MF_STRING|(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Turn on mobile hotspot");
+    AppendMenu(m,MF_STRING|(connectivity::canConnectAdb()?0:MF_GRAYED),TRAY_ADB,
+               connectivity::adbBusy()?L"Connecting ADB…":L"Connect ADB");
     AppendMenu(m,MF_STRING|(state==Pairing?MF_GRAYED:0),SETUP_AUTO,L"Set up automatic hotspot");
     AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
-    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,HOTSPOT,SETUP_AUTO,POWER,QUITAPP})
+    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,HOTSPOT,TRAY_ADB,SETUP_AUTO,POWER,QUITAPP})
         EnableMenuItem(m,id,MF_BYCOMMAND|MF_GRAYED);
+    return m;
+}
+void menu(){
+    const bool blocked=!IsWindowEnabled(window);
+    POINT pt;GetCursorPos(&pt);SetForegroundWindow(blocked?GetLastActivePopup(window):window);
+    HMENU m=trayMenu(blocked);
     auto cmd=TrackPopupMenu(m,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
     DestroyMenu(m);
     if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
@@ -475,7 +481,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
                 save(L"Phone",phone);save(L"On",DWORD(1));
             }
             apply(Online);
-            detail(L"Bluetooth connected. Request mobile hotspot turns on sharing and joins the saved Wi-Fi network.");
+            detail(L"Bluetooth connected. Select Turn on mobile hotspot to start sharing and join the saved Wi-Fi network.");
             connectivity::onTrustedConnection();
         }else{
             statusChannel.read({});
@@ -536,8 +542,9 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(active){reset();save(L"On",DWORD(0));apply(Off);detail(L"Bluetooth bridge off on this PC. The phone hotspot is unchanged.");}
             else if(phone){save(L"On",DWORD(1));start(phone,false);}
             break;
+        case TRAY_ADB:connectivity::connectAdb();break;
         case HOTSPOT:
-            if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))){
+            if(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))){
                 connectivity::begin();
             }break;
         case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
@@ -555,7 +562,9 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     }
     return FALSE;
 }
-int WINAPI wWinMain(HINSTANCE app,HINSTANCE,LPWSTR argv,int){
+#include "NativeApi.h"
+
+extern "C" __declspec(dllexport) int WINAPI HB_RunDesktopV1(HINSTANCE app,LPWSTR argv){
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     WSADATA data{};if(WSAStartup(MAKEWORD(2,2),&data))return 2;
     if(wstring(argv)==L"--self-test"){
