@@ -6,8 +6,8 @@ BRIDGEICON ICON "bridge.ico"
 PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 1 VERSIONINFO
-FILEVERSION 1,2,3,0
-PRODUCTVERSION 1,2,3,0
+FILEVERSION 1,2,4,0
+PRODUCTVERSION 1,2,4,0
 FILEOS 0x40004
 FILETYPE 1
 BEGIN
@@ -17,10 +17,10 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Bridge"
-            VALUE "FileVersion", "1.2.3"
+            VALUE "FileVersion", "1.2.4"
             VALUE "OriginalFilename", "HacksoftBridge.exe"
             VALUE "ProductName", "Hacksoft Bridge"
-            VALUE "ProductVersion", "1.2.3"
+            VALUE "ProductVersion", "1.2.4"
         END
     END
     BLOCK "VarFileInfo"
@@ -192,7 +192,7 @@ BEGIN
     LTEXT "Install the Android app",P_TITLE,14,10,310,24
     PUSHBUTTON "ADB setup…",P_TOOLS,324,12,94,20
     LTEXT "1. Connect the phone with a USB data cable. Enable USB debugging in Developer options and approve this computer on the unlocked phone.",-1,15,43,401,31
-    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Bridge 1.0.1 on Android 16 or later with ARM64 support.",-1,15,77,401,32
+    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Bridge 1.0.2 on Android 16 or later with ARM64 support.",-1,15,77,401,32
     COMBOBOX P_DEVICES,15,114,300,97,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON "Refresh USB",P_REFRESH,321,113,97,19
     LTEXT "",P_STATE,15,142,402,66,SS_NOPREFIX

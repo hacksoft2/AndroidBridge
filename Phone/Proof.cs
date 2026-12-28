@@ -12,10 +12,12 @@ internal static class Proof
         string s = Convert.ToHexString(SHA256.HashData(key), 0, 6);
         return $"{s[..4]}  {s[4..8]}  {s[8..12]}";
     }
+    internal static bool IsStatus(byte cmd) => (cmd & 0xe0)==0x80;
     internal static bool Verify(byte[] key, byte[] challenge, byte command, byte[] signature)
     {
         if (key.Length != 64 || challenge.Length != 33 || signature.Length != 64) return false;
-        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H')) return false;
+        bool status = IsStatus(command) && challenge.AsSpan(1,4).SequenceEqual("HBS2"u8);
+        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status)) return false;
         try {
             using var signer = ECDsa.Create(new ECParameters {
                 Curve = ECCurve.NamedCurves.nistP256,

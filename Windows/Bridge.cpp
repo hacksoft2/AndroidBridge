@@ -164,6 +164,26 @@ struct Link {
         while(len>0){check(ready(true,3000));int n=send(s,(char*)p,len,0);check(n>0);p+=n;len-=n;}
     }
 };
+// Sharing a status snapshot never delays a signed hotspot request.
+struct StatusChannel {
+    std::mutex lock;
+    std::string session;
+    BYTE frame='C'; // Keep the normal heartbeat until the first full observation.
+    BYTE read(const std::string& tag){
+        std::lock_guard<std::mutex> guard(lock);
+        if(session!=tag){session=tag;frame='C';}
+        return frame;
+    }
+    std::string current(){
+        std::lock_guard<std::mutex> guard(lock);
+        return session;
+    }
+    void publish(const std::string& tag,BYTE next){
+        std::lock_guard<std::mutex> guard(lock);
+        if(tag==session)frame=next;
+    }
+};
+static StatusChannel statusChannel;
 void worker(UINT rev,ULONGLONG address,bool pairing){
     try{
         Key key;key.Open(pairing);
@@ -179,6 +199,8 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
             try{
                 Link link(rev);
                 link.Open(address);
+                std::string marker;
+                BYTE lastStatus='C';
                 while(link.current()){
                     array<BYTE,34> hello{};
                     link.read(hello.data(),33);
@@ -187,13 +209,17 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         hello[33]='P';
                     }else{
                         check(hello[0]=='B');
+                        const bool reports=trusted&&!memcmp(hello.data()+1,"HBS2",4);
                         if(trusted){
                             auto end=GetTickCount64()+10000;
                             while(GetTickCount64()<end && !sendHotspot){
+                                if(reports&&statusChannel.read(marker)!=lastStatus)break;
                                 if(link.ready(false,100))throw std::runtime_error("Link closed");
                             }
                         }
-                        hello[33]=trusted && sendHotspot.exchange(false)?'H':'C';
+                        if(trusted&&sendHotspot.exchange(false))hello[33]='H';
+                        else if(reports)hello[33]=lastStatus=statusChannel.read(marker);
+                        else hello[33]='C';
                     }
                     auto sig=key.Sign(hello);
                     link.write(&hello[33],1);
@@ -204,6 +230,7 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                     if(reply=='D'){PostMessage(window,Result,rev,'D');return;}
                     if(!trusted){
                         check(reply==(hello[33]=='P'?'A':'O'));
+                        marker.assign((const char*)hello.data()+1,12);
                         trusted=true;pairing=false;
                         PostMessage(window,Changed,rev,Online);
                     } else if(hello[33]=='H'){
@@ -243,12 +270,53 @@ HICON drawIcon(COLORREF color){
     DeleteObject(m);DeleteObject(b);DeleteDC(dc);return icon;
 }
 bool savingLog=false;
+static wstring hotspotLabel,adbLabel;
+wstring bluetoothLabel(){
+    if(state==Online&&phone)for(const auto& d:devices)
+        if(d.Address.ullLong==phone)return d.szName;
+    return {};
+}
+wstring trayText(State bluetooth,const wstring& device,bool detected,bool joined,const wstring& ssid,
+                 const wstring& models,bool logging){
+    wstring title=logging?L"Hacksoft Bridge · Logging":L"Hacksoft Bridge";
+    array<wstring,3> lines{
+        wstring(L"\nBluetooth: ")+bridgeStateLabels[bluetooth],
+        wstring(L"\nHotspot: ")+(joined?L"Connected":detected?L"Detected":L"Not detected"),
+        wstring(L"\nADB: ")+(models.empty()?L"Disconnected":L"Connected")
+    };
+    array<wstring,3> names{bluetooth==Online?device:L"",joined||detected?ssid:L"",models};
+    // Reserve room for every status before fitting names into the shell's single buffer.
+    size_t room=_countof(tray.szTip)-1-title.size();
+    for(size_t i=0;i<names.size();++i){
+        for(auto& c:names[i])if(c<32||c==127||c==0x2028||c==0x2029)c=L' ';
+        if(!names[i].empty())lines[i]+=L" · ";
+        room-=lines[i].size();
+    }
+    size_t limit=0;
+    while(limit<room){
+        size_t used=0;
+        for(const auto& name:names)used+=std::min(limit+1,name.size());
+        if(used>room)break;
+        ++limit;
+    }
+    for(size_t i=0;i<names.size();++i){
+        auto& name=names[i];
+        if(name.size()>limit){
+            name.resize(limit-1);
+            if(!name.empty()&&IS_HIGH_SURROGATE(name.back()))name.pop_back();
+            name+=L"…";
+        }
+        title+=lines[i]+name;
+    }
+    return title;
+}
 void iconUpdate(bool add=false){
     tray.cbSize=sizeof tray;tray.hWnd=window;tray.uID=1;tray.uFlags=NIF_ICON|NIF_TIP|NIF_MESSAGE;
     tray.uCallbackMessage=Tray;tray.hIcon=networkIcons[connectivityIndex(hotspotActive,adbActive)];
     auto wifiText=joinedWifi?L"Hotspot connected":hotspotActive?L"Hotspot detected":L"Hotspot not detected";
     auto adbText=adbActive?L"ADB connected":L"ADB disconnected";
-    swprintf_s(tray.szTip,L"Hacksoft Bridge · Bluetooth: %s\n%s · %s%s",bridgeStateLabels[state],wifiText,adbText,savingLog?L"\nSaving Android log":L"");
+    auto tip=trayText(state,bluetoothLabel(),hotspotActive,joinedWifi,hotspotLabel,adbLabel,savingLog);
+    wcscpy_s(tray.szTip,tip.c_str());
     wchar_t status[110]{};
     swprintf_s(status,L"%s   ·   %s",wifiText,adbText);
     SetDlgItemTextW(window,CONNECTIVITY,status);
@@ -292,6 +360,7 @@ void listPhones(){
 }
 void reset(){
     connectivity::cancel();
+    statusChannel.read({});
     revision=++generation;sendHotspot=false;active=false;
 }
 void start(ULONGLONG addr,bool pairing){
@@ -409,6 +478,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             detail(L"Bluetooth connected. Request mobile hotspot turns on sharing and joins the saved Wi-Fi network.");
             connectivity::onTrustedConnection();
         }else{
+            statusChannel.read({});
             connectivity::standalone=false;
             connectivity::requestMode=startup::Restore::None;
             apply(Waiting);

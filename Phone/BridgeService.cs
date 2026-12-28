@@ -60,14 +60,82 @@ public sealed class BridgeService : Service
             Alerts.CreateNotificationChannel(new NotificationChannel(Automation,"Automatic hotspot",NotificationImportance.Low));
             StartForeground(41,Notice("Starting Bluetooth…"),ForegroundService.TypeConnectedDevice);
             if (candidate.Length>0 && Trusted(this).Length>0) throw new InvalidOperationException();
+            ObserveHotspot();
             _=Task.Run(Listen);
         } catch (Exception) { Shutdown("Check Nearby devices permission and Bluetooth."); }
         return StartCommandResult.NotSticky;
     }
-    Notification Notice(string text) => new Notification.Builder(this,Listener)
-        .SetSmallIcon(Resource.Drawable.bridge)!.SetContentTitle("Hacksoft Bridge")!.SetContentText(text)!
-        .SetContentIntent(PendingIntent.GetActivity(this,1,Screen(this),PendingIntentFlags.Immutable))!
-        .SetOngoing(true)!.SetOnlyAlertOnce(true)!.SetVisibility(NotificationVisibility.Private)!.Build()!;
+    volatile string computer="Computer";
+    volatile int pcStatus=-1;
+    volatile int sharing=-1;
+    TetheringManager? tethering;
+    WifiState? observer;
+    static string SafeName(string? value) {
+        string name=new string((value??"").Where(c=>!char.IsControl(c)&&c!='\u2028'&&c!='\u2029').Take(48).ToArray()).Trim();
+        // A remote name must not trigger the user's notification-based Samsung routine.
+        if(name.Length==0||name.Contains(RoutineTrigger,StringComparison.OrdinalIgnoreCase))return "Computer";
+        return char.IsHighSurrogate(name[^1])?name[..^1]:name;
+    }
+    Notification Notice(string text) {
+        var lines=ConnectionLines.Format(Connected,computer,pcStatus,sharing);
+        var expanded=new Notification.InboxStyle();
+        foreach(var line in lines)expanded.AddLine(line);
+        return new Notification.Builder(this,Listener)
+            .SetSmallIcon(Resource.Drawable.bridge)!.SetContentTitle("Hacksoft Bridge")!
+            .SetContentText(Connected&&text=="Computer connected" ? lines[0] : text)!
+            .SetContentIntent(PendingIntent.GetActivity(this,1,Screen(this),PendingIntentFlags.Immutable))!
+            .SetStyle(expanded)!.SetOngoing(true)!.SetOnlyAlertOnce(true)!.SetVisibility(NotificationVisibility.Private)!.Build()!;
+    }
+    void RefreshNotice(){
+        MainExecutor!.Execute(new Java.Lang.Runnable(()=>{
+            if(stopped||Current!=this)return;
+            try{ Alerts.Notify(41,Notice(Connected?"Computer connected":Status)); }catch(Exception){}
+        }));
+    }
+    void ObserveHotspot(){
+        try{
+            tethering=(TetheringManager?)GetSystemService(Java.Lang.Class.FromType(typeof(TetheringManager)));
+            observer=new WifiState{Changed=on=>{
+                if(stopped)return;
+                sharing=on?1:0;
+                RefreshNotice();
+            }};
+            tethering?.RegisterTetheringEventCallback(MainExecutor!,observer);
+        }catch(Exception){observer=null;}
+    }
+    // An authorized local ADB transport can read a short-lived session marker.
+    // No commands, credentials, serial numbers or persistent identifiers are exchanged here.
+    sealed class SessionMarker : IDisposable {
+        const string Endpoint="ca.hacksoft.bridge.status.v1";
+        readonly LocalServerSocket listener=new(Endpoint);
+        internal volatile byte[]? Tag;
+        volatile bool closed;
+        internal SessionMarker(){
+            _=Task.Run(()=>{
+                while(!closed){
+                    try{
+                        using var peer=listener.Accept();
+                        if(peer==null)return;
+                        try{
+                            if(!closed&&Tag is byte[] tag){peer.OutputStream!.Write(tag);peer.OutputStream.Flush();}
+                        }catch(Exception){}
+                        finally{try{peer.Close();}catch(Exception){}}
+                    }catch(Exception){break;}
+                }
+            });
+        }
+        public void Dispose(){
+            closed=true;Tag=null;
+            // Release a pending Accept even on phones where Close alone leaves it blocked.
+            try{
+                using var wake=new LocalSocket();
+                wake.Connect(new LocalSocketAddress(Endpoint));
+                wake.Close();
+            }catch(Exception){}
+            try{listener.Close();}catch(Exception){}
+        }
+    }
+    SessionMarker? marker;
     void Report(string text) {
         MainExecutor!.Execute(new Java.Lang.Runnable(()=>{
             if (stopped || Current!=this) return;
@@ -85,6 +153,7 @@ public sealed class BridgeService : Service
             Code=null;
             Connected=false;
         }
+        if(observer!=null)try{tethering?.UnregisterTetheringEventCallback(observer);}catch(Exception){}
         CloseSocket(connection);
         try {server?.Close();} catch(Exception){}
         try {Alerts.Cancel(42); Alerts.Cancel(43);} catch(Exception){}
@@ -137,7 +206,9 @@ public sealed class BridgeService : Service
                     } finally {
                         CloseSocket(socket);
                         connection=null;
+                        if(marker!=null)marker.Tag=null;
                         Connected=false;
+                        pcStatus=-1;
                         Code=null;
                         if(!stopped) Report(Enrolling ? "Waiting for pairing" : "Listening for your computer");
                     }
@@ -145,6 +216,7 @@ public sealed class BridgeService : Service
             }
         } catch (Exception) { }
         finally {
+            marker?.Dispose();
             if(!stopped)MainExecutor!.Execute(new Java.Lang.Runnable(()=>Shutdown(reason)));
         }
     }
@@ -156,6 +228,7 @@ public sealed class BridgeService : Service
         byte[] publicKey=Enrolling ? new byte[64] : Convert.FromBase64String(Pref(this).GetString("key","")!);
         while(!stopped) {
             var challenge=RandomNumberGenerator.GetBytes(33);
+            if(Connected)"HBS2"u8.CopyTo(challenge.AsSpan(1));
             challenge[0]=(byte)(Enrolling?'P':'B');
             output.Write(challenge); output.Flush();
             int cmd=input.ReadByte();
@@ -184,7 +257,14 @@ public sealed class BridgeService : Service
                 }
                 result=(byte)'A';
             }
-            if(!Connected){ Connected=true; Report("Computer connected"); }
+            if(!Connected){
+                computer=SafeName(device.Name??Pref(this).GetString("name","Computer"));
+                try{marker??=new SessionMarker();marker.Tag=challenge[1..13];}catch(Exception){}
+                pcStatus=-1;Connected=true;Report("Computer connected");
+            }else if(Proof.IsStatus((byte)cmd)){
+                int next=cmd&31;
+                if(next!=pcStatus){pcStatus=next;RefreshNotice();}
+            }
             if(cmd=='H') result=await RequestHotspot();
             watchdog.Change(45000,Timeout.Infinite);
             output.WriteByte(result); output.Flush();
@@ -195,12 +275,14 @@ public sealed class BridgeService : Service
     // status messages, pairing, or any notification without a signed H request.
     internal const string RoutineTrigger="Hotspot request approved";
     sealed class WifiState : Java.Lang.Object,TetheringManager.ITetheringEventCallback {
+        internal Action<bool>? Changed;
         internal readonly TaskCompletionSource<bool> Initial=new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal readonly TaskCompletionSource<bool> Active=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void OnTetheredInterfacesChanged(ICollection<TetheringInterface> interfaces) {
             bool wifi=interfaces.Any(i=>(int)i.Type==(int)TetheringManagerTetheringType.Wifi);
             if(wifi) Active.TrySetResult(true);
             Initial.TrySetResult(wifi);
+            Changed?.Invoke(wifi);
         }
     }
     sealed class TetherResult : Java.Lang.Object,TetheringManager.IStartTetheringCallback {

@@ -84,8 +84,29 @@ void connectionTests(){
     check(connectivityIndex(false,true)==2&&connectivityIndex(true,true)==3);
     check(connectivity::gatewayEndpoint(L"192.0.2.1",{L"192.0.2.11:32123",L"192.0.2.1:34567"})==L"192.0.2.1:34567");
     check(connectivity::gatewayEndpoint(L"192.0.2.1",{L"192.0.2.1:0",L"192.0.2.2:32123"})==L"192.0.2.1:5555");
-    check(connectivity::authorized("one\tdevice\n"));
-    check(!connectivity::authorized("one\tunauthorized\ntwo\toffline\nemulator-5554\tdevice\n"));
+    check(connectivity::adbModels("one\tdevice\n")==L"Android");
+    check(connectivity::adbModels("one\tunauthorized\ntwo\toffline\nemulator-5554\tdevice\n").empty());
+    check(connectivity::adbModels("one device model:S23_Ultra transport_id:1\ntwo device model:TCL transport_id:2\n")==L"S23 Ultra, TCL");
+    auto routes=mirror::phones(L"usb device model:A transport_id:1\n192.0.2.1:5555 device model:A transport_id:2\n192.0.2.9:36001 device model:A transport_id:3\n");
+    auto all=[](const auto&){return true;};
+    check(connectivity::transportFlags(routes,L"192.0.2.1",all)==7);
+    check(connectivity::transportFlags(routes,L"",all)==3);
+    check(connectivity::transportFlags(routes,L"192.0.2.1",[](const auto& p){return p.id==L"2";})==4);
+    check(connectivity::transportFlags(routes,L"",[](const auto&){return false;})==16);
+    check(connectivity::transportFlags({},L"",all)==0);
+    StatusChannel channel;
+    check(channel.read("one")=='C');
+    channel.publish("one",0x8c);
+    check(channel.read("one")==0x8c&&channel.read("two")=='C');
+    channel.publish("one",0x8c);
+    check(channel.read("two")=='C');
+    auto tip=trayText(Online,L"S23 Ultra",true,true,L"Hotspot",L"SM S918W",false);
+    check(tip==L"Hacksoft Bridge\nBluetooth: Connected · S23 Ultra\nHotspot: Connected · Hotspot\nADB: Connected · SM S918W");
+    check(trayText(Off,L"stale",false,false,L"stale",L"",false).find(L"stale")==wstring::npos);
+    for(auto bt:{Off,Waiting,Pairing,Online})for(bool log:{false,true}){
+        tip=trayText(bt,wstring(180,L'X'),true,false,wstring(32,L'Y'),L"Phone\n"+wstring(200,L'Z'),log);
+        check(tip.size()<128&&std::count(tip.begin(),tip.end(),L'\n')==3&&tip.find(L"ADB: Connected")!=wstring::npos);
+    }
     check(connectivity::validName(L"Phone Wi-Fi"));
     check(!connectivity::validName(L"A\nB")&&!connectivity::validName(wstring(33,L'Z')));
     connectivity::Names prior{{L"Old",L"Saved"}},now{{L"New",L""},{L"Old",L"Saved"}};

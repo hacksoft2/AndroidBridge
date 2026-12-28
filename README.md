@@ -2,19 +2,19 @@
 
 Hacksoft Bridge lets a Windows PC ask a paired Android phone to turn on its mobile hotspot over Bluetooth. The PC can then join the saved Wi-Fi network and reconnect ADB. The Bluetooth request works even when the PC has no Internet connection.
 
-[Download version 1.2.3](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.2.3) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+[Download version 1.2.4](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.2.4) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
 
 ## Install a prebuilt package
 
 | Download | Use |
 | --- | --- |
-| [Windows installer](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.3/HacksoftBridge-Setup-1.2.3-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
-| [Portable Windows EXE](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.3/HacksoftBridge.exe) | Run the same app without installing it. |
-| [Android APK 1.0.1](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.3/HacksoftBridge-1.0.1.apk) | Install the companion directly on your phone. |
+| [Windows installer](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.4/HacksoftBridge-Setup-1.2.4-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
+| [Portable Windows EXE](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.4/HacksoftBridge.exe) | Run the same app without installing it. |
+| [Android APK 1.0.2](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.4/HacksoftBridge-1.0.2.apk) | Install the companion directly on your phone. |
 
-Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.3/SHA256.txt).
+Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.2.4/SHA256.txt).
 
-1. Run the installer. Choose **All users on this PC** for Program Files or **Only my Windows account** for a local installation. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
+1. Run the installer. Choose **All users on this PC** or **Only my Windows account**. Keep the suggested folder or use **Browse** to select another one. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
 2. Pair the devices in Bluetooth settings. Open Bridge on both devices. Allow **Nearby devices** and notifications on the phone.
 3. On the phone, tap **Pair a computer** and choose the PC. Within 90 seconds, select the phone in Windows and click **Pair**. Approve only if the codes match.
 4. On a compatible Galaxy phone, [set up the Samsung routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) for unattended hotspot activation. Other phones may need a tap to enable sharing.
@@ -23,6 +23,10 @@ Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices nee
 For automatic connection after a restart, select **Settings → Start with Windows**, then enable hotspot and Wi-Fi reconnection. You can also enable **Reconnect ADB after Wi-Fi connects**. Both options start off. See [Reconnect at sign-in](docs/MANUAL.md#reconnect-at-sign-in) for prerequisites and limits.
 
 On Android, tap **Add bridge tile** for quick access. Tap the tile to turn the listener on or off. Hold it to open the app. Turning the listener off leaves the hotspot unchanged.
+
+## Connection status
+
+Hover over the Windows tray icon to see the Bluetooth phone, the hotspot name and the authorized ADB models on separate lines. Expand the Android notification to see the paired PC, its hotspot connection and the ADB route to this phone. Bridge can show USB, wireless, hotspot or simultaneous connections. [How status is verified](docs/MANUAL.md#connection-notification)
 
 ## Windows tools
 
@@ -53,7 +57,7 @@ The phone project uses C# and .NET Native AOT. The Android build uses these tool
 
 | Component | Version |
 | --- | --- |
-| .NET SDK and Android workload | 11.0.101 and 37.2.31 |
+| .NET SDK and Android workload | 11.0.201 and 37.2.31 |
 | Android SDK platform and Build Tools | API 37 and 37.0.0 |
 | Android NDK | 28.2.13676358 |
 | JDK | 21 |
@@ -89,7 +93,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.0.1 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.2.3-x64.exe`. The installer requires a signed 1.0.1 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.0.2 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\HacksoftBridge-Setup-1.2.4-x64.exe`. The installer requires a signed 1.0.2 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ## Run the tests
 

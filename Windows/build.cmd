@@ -31,14 +31,14 @@ if not defined D8 goto tools
 "%JAVA_HOME%\bin\javac.exe" --release 8 -Xlint:-options -encoding UTF-8 -cp "%JAR%" -d obj PackageLabels.java || goto fail
 "%JAVA_HOME%\bin\java.exe" -cp "%D8%" com.android.tools.r8.D8 --min-api 26 --lib "%JAR%" --output obj\PackageLabels.jar obj\PackageLabels.class || goto fail
 set "RFLAGS="
-if not defined HB_PHONE_APK if exist "..\artifacts-hotspot\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk" set "HB_PHONE_APK=..\artifacts-hotspot\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk"
-if not defined HB_PHONE_APK if exist "..\Binaries\HacksoftBridge-1.0.1.apk" set "HB_PHONE_APK=..\Binaries\HacksoftBridge-1.0.1.apk"
+if not defined HB_PHONE_APK if exist "..\artifacts-status\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk" set "HB_PHONE_APK=..\artifacts-status\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk"
+if not defined HB_PHONE_APK if exist "..\Binaries\HacksoftBridge-1.0.2.apk" set "HB_PHONE_APK=..\Binaries\HacksoftBridge-1.0.2.apk"
 if not defined HB_PHONE_APK if exist "..\artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk" set "HB_PHONE_APK=..\artifacts\publish\Hacksoft.Bridge\release_android-arm64\ca.hacksoft.bridge-Signed.apk"
 if not defined HB_PHONE_APK goto noPhone
 for %%B in ("%D8%") do set "BTOOLS=%%~dpB.."
 "%JAVA_HOME%\bin\java.exe" -jar "%BTOOLS%\lib\apksigner.jar" verify "%HB_PHONE_APK%" || goto fail
 "%BTOOLS%\aapt.exe" dump badging "%HB_PHONE_APK%" > obj\badging.txt || goto fail
-findstr /b /c:"package: name='ca.hacksoft.bridge' versionCode='2' versionName='1.0.1'" obj\badging.txt >nul || goto fail
+findstr /b /c:"package: name='ca.hacksoft.bridge' versionCode='3' versionName='1.0.2'" obj\badging.txt >nul || goto fail
 copy /b /y "%HB_PHONE_APK%" obj\BridgePhone.apk >nul || goto fail
 set "RFLAGS=/d INCLUDE_PHONE"
 goto resources
@@ -58,7 +58,7 @@ if not exist "..\Binaries" mkdir "..\Binaries" || goto fail
 "%MAKENSIS%" /V2 Setup.nsi || goto fail
 goto ok
 :missingPhone
-echo Set HB_PHONE_APK to the absolute path of the signed Hacksoft Bridge 1.0.1 APK.
+echo Set HB_PHONE_APK to the absolute path of the signed Hacksoft Bridge 1.0.2 APK.
 goto fail
 :test
 cl %CFLAGS% ..\Tests\Generate.cpp /Fe:Generate.exe /link /SUBSYSTEM:CONSOLE || goto fail

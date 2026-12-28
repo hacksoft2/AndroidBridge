@@ -75,10 +75,15 @@ struct Wifi{
         WlanFreeMemory(interfaces);
     }
     ~Wifi(){if(client)WlanCloseHandle(client,nullptr);}
-    wstring connected(GUID id){
+    wstring connected(GUID id,wstring* ssid=nullptr){
         WLAN_CONNECTION_ATTRIBUTES* attr=nullptr;DWORD n=0;
         if(WlanQueryInterface(client,&id,wlan_intf_opcode_current_connection,nullptr,&n,(void**)&attr,nullptr))return {};
         wstring current=attr->isState==wlan_interface_state_connected?attr->strProfileName:L"";
+        if(ssid&&!current.empty()){
+            const auto& network=attr->wlanAssociationAttributes.dot11Ssid;
+            if(network.uSSIDLength&&network.uSSIDLength<=sizeof(network.ucSSID))
+                *ssid=wide(string((const char*)network.ucSSID,network.uSSIDLength));
+        }
         WlanFreeMemory(attr);
         return current;
     }

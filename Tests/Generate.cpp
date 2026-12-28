@@ -12,10 +12,11 @@ int main(){
     Key key;key.Open(true,true);
     hex(key.Pub());
     printf("%ls\n",key.Code().c_str());
-    for (BYTE op : {'P','C','H'}){
+    for (BYTE op : array<BYTE,4>{'P','C','H',0x8c}){
         array<BYTE,34> message{};
         message[0]=op=='P'?'P':'B';
         check(BCryptGenRandom(nullptr,&message[1],32,BCRYPT_USE_SYSTEM_PREFERRED_RNG)==0);
+        if(op==0x8c)memcpy(message.data()+1,"HBS2",4);
         message[33]=op;
         hex(message);hex(key.Sign(message));
     }

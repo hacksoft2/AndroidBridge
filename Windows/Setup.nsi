@@ -5,17 +5,17 @@ Unicode true
 !include "FileFunc.nsh"
 !include "nsDialogs.nsh"
 !define PRODUCT "Hacksoft Bridge"
-!define VERSION "1.2.3"
+!define VERSION "1.2.4"
 !define EXE "HacksoftBridge.exe"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\HacksoftBridge"
 !define RUNKEY "Software\Microsoft\Windows\CurrentVersion\Run"
 Name "${PRODUCT}"
 OutFile "..\Binaries\HacksoftBridge-Setup-${VERSION}-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Hacksoft Bridge"
+InstallDir ""
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ManifestDPIAware true
-VIProductVersion 1.2.3.0
+VIProductVersion 1.2.4.0
 VIAddVersionKey "ProductName" "${PRODUCT}"
 VIAddVersionKey "CompanyName" "Hacksoft"
 VIAddVersionKey "FileDescription" "Hacksoft Bridge setup for Windows x64"
@@ -26,6 +26,9 @@ VIAddVersionKey "LegalCopyright" "Copyright Hacksoft"
 !define MUI_ICON "bridge.ico"
 !define MUI_UNICON "bridge.ico"
 Page custom ChooseScope ConfirmScope
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Choose the folder for Hacksoft Bridge. Browse to select a different folder. For a shared installation, use a folder that other users can read but only administrators can change."
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ConfirmDirectory
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_LICENSE "..\LICENSE.txt"
 Page custom OfferClose RequestExit
 !insertmacro MUI_PAGE_INSTFILES
@@ -141,8 +144,14 @@ Var Machine
 Var AppLabel
 Var Registration
 
-; The interactive wizard runs as the original user. Only the fixed machine
-; installation path and shared shortcuts need an elevated worker.
+Var UserPath
+Var SharedPath
+Var Previous
+Var Other
+Var Requested
+Var LocationError
+
+; The interactive wizard stays in the original Windows account.
 Function ChooseScope
   !insertmacro MUI_HEADER_TEXT "Who should use Hacksoft Bridge?" "Each Windows account keeps its own settings and pairing."
   nsDialogs::Create 1018
@@ -153,11 +162,11 @@ Function ChooseScope
   ${EndIf}
   ${NSD_CreateRadioButton} 0 4u 100% 13u "All users on this PC (administrator approval required)"
   Pop $ScopeAll
-  ${NSD_CreateLabel} 12u 20u 93% 22u "$PROGRAMFILES64\Hacksoft Bridge"
+  ${NSD_CreateLabel} 12u 20u 93% 22u "Shared Start menu shortcut. The next page lets you choose the folder."
   Pop $0
   ${NSD_CreateRadioButton} 0 46u 100% 13u "Only my Windows account"
   Pop $ScopeThis
-  ${NSD_CreateLabel} 12u 62u 93% 25u "$LOCALAPPDATA\Programs\Hacksoft Bridge"
+  ${NSD_CreateLabel} 12u 62u 93% 25u "Personal Start menu shortcut. No administrator approval is needed."
   Pop $0
   ${NSD_CreateLabel} 0 91u 100% 38u "Setup adds a Start menu shortcut. Select the existing installation to update it. Changing the scope creates a separate copy."
   Pop $0
@@ -169,10 +178,76 @@ Function ChooseScope
   nsDialogs::Show
 FunctionEnd
 
+Function LoadLocations
+  ReadRegStr $UserPath HKCU "${REGKEY}" "InstallLocation"
+  ReadRegStr $SharedPath HKLM "${REGKEY}AllUsers" "InstallLocation"
+  ${If} $Machine == 1
+    StrCpy $Previous $SharedPath
+    StrCpy $Other $UserPath
+    StrCpy $INSTDIR "$PROGRAMFILES64\Hacksoft Bridge"
+  ${Else}
+    StrCpy $Previous $UserPath
+    StrCpy $Other $SharedPath
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Hacksoft Bridge"
+  ${EndIf}
+  ${If} $Previous != ""
+    StrCpy $INSTDIR "$Previous"
+  ${EndIf}
+FunctionEnd
+
 Function ConfirmScope
   ${NSD_GetState} $ScopeAll $Machine
-  ${If} $Machine != 1
-    MessageBox MB_YESNO|MB_ICONQUESTION "Install Hacksoft Bridge for this Windows account only?$\r$\n$\r$\n$LOCALAPPDATA\Programs\Hacksoft Bridge" IDYES +2
+  Call LoadLocations
+FunctionEnd
+
+; Validate in the worker too. Do not mix installations or overwrite another
+; application's files. An existing installation can be updated in place.
+Function ValidateLocation
+  StrCpy $LocationError "Select a dedicated folder on a local drive."
+  StrCpy $0 $INSTDIR 2 1
+  StrCmp $0 ":\" 0 invalid
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r1, p 0) i.r0'
+  StrCmp $0 0 invalid
+  StrCpy $INSTDIR "$1"
+  StrLen $0 "$INSTDIR"
+  IntCmp $0 3 invalid invalid +1
+  StrCpy $LocationError "Choose a shorter folder name so that startup and removal work correctly."
+  IntCmp $0 204 +1 +1 invalid
+  StrCpy $LocationError "The other installation uses that folder. Choose a separate folder."
+  StrCmp $INSTDIR $Other invalid
+  StrCmp $INSTDIR $Previous valid
+  StrCpy $LocationError "Choose an empty folder or create a new folder for Hacksoft Bridge."
+  IfFileExists "$INSTDIR\*.*" 0 valid
+  FindFirst $0 $1 "$INSTDIR\*.*"
+checkItem:
+  StrCmp $1 "" done
+  StrCmp $1 "." skip
+  StrCmp $1 ".." skip
+  FindClose $0
+  Goto invalid
+skip:
+  FindNext $0 $1
+  Goto checkItem
+done:
+  FindClose $0
+valid:
+  StrCpy $LocationError ""
+invalid:
+  ClearErrors
+FunctionEnd
+
+Function ConfirmDirectory
+  Call ValidateLocation
+  ${If} $LocationError != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$LocationError"
+    Abort
+  ${EndIf}
+  ${If} $Previous != ""
+  ${AndIf} $Previous != $INSTDIR
+    MessageBox MB_YESNO|MB_ICONQUESTION "Move Hacksoft Bridge to $INSTDIR?$\r$\n$\r$\nAfter installation, setup removes the old app files from $Previous. Your preferences and pairing stay in place." IDYES +2
+      Abort
+  ${ElseIf} $Machine != 1
+    MessageBox MB_YESNO|MB_ICONQUESTION "Install Hacksoft Bridge for this Windows account only?$\r$\n$\r$\n$INSTDIR" IDYES +2
       Abort
   ${EndIf}
 FunctionEnd
@@ -186,6 +261,8 @@ Function .onInit
   SetShellVarContext current
   StrCpy $Machine 0
   ${If} ${Silent}
+    ; NSIS reads /D= as the final argument, including unquoted spaces.
+    StrCpy $Requested "$INSTDIR"
     ${GetParameters} $0
     ClearErrors
     ${GetOptions} $0 "/ALLUSERS" $1
@@ -198,44 +275,83 @@ Function .onInit
       ${EndIf}
       StrCpy $Machine 1
     ${EndIf}
+    Call LoadLocations
+    ${If} $Requested != ""
+      StrCpy $INSTDIR "$Requested"
+    ${EndIf}
   ${Else}
-    ReadRegStr $0 SHCTX "${REGKEY}" "InstallLocation"
-    StrCmp $0 "$LOCALAPPDATA\Programs\Hacksoft Bridge" +2
+    Call LoadLocations
+    StrCmp $UserPath "" 0 +2
       StrCpy $Machine 1
   ${EndIf}
 FunctionEnd
 
+!macro RemoveAppFiles ROOT
+  Delete "${ROOT}\${EXE}"
+  Delete "${ROOT}\LICENSE.txt"
+  Delete "${ROOT}\MANUAL.md"
+  Delete "${ROOT}\ThirdParty\android\LICENSE.TXT"
+  Delete "${ROOT}\ThirdParty\android\THIRD-PARTY-NOTICES.TXT"
+  Delete "${ROOT}\ThirdParty\dotnet\LICENSE.TXT"
+  Delete "${ROOT}\ThirdParty\dotnet\THIRD-PARTY-NOTICES.TXT"
+  RMDir "${ROOT}\ThirdParty\android"
+  RMDir "${ROOT}\ThirdParty\dotnet"
+  RMDir "${ROOT}\ThirdParty"
+  Delete "${ROOT}\Uninstall.exe"
+  RMDir "${ROOT}"
+!macroend
+
 Section "Hacksoft Bridge"
   !insertmacro RequireStopped
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Hacksoft Bridge"
   StrCpy $AppLabel "${PRODUCT}"
   StrCpy $Registration "${REGKEY}"
+  Call ValidateLocation
+  StrCmp $LocationError "" +3
+    SetErrorLevel 3
+    Abort "$LocationError"
   ${If} $Machine == 1
   ${AndIfNot} ${Silent}
     DetailPrint "Waiting for administrator approval..."
     ClearErrors
-    ExecShellWait "runas" "$EXEPATH" "/S /ALLUSERS" SW_SHOWNORMAL
+    ExecShellWait "runas" "$EXEPATH" "/S /ALLUSERS /D=$INSTDIR" SW_SHOWNORMAL
     ${If} ${Errors}
-      MessageBox MB_YESNO|MB_ICONQUESTION "Setup did not get administrator approval. Install for this Windows account only?$\r$\n$\r$\n$INSTDIR" IDYES localOnly
+      MessageBox MB_YESNO|MB_ICONQUESTION "Setup did not get administrator approval. Choose a folder for your Windows account only?" IDYES localOnly
       SetErrorLevel 1
       Quit
 localOnly:
       StrCpy $Machine 0
+      Call LoadLocations
+      nsDialogs::SelectFolderDialog "Install Hacksoft Bridge for your account" "$INSTDIR"
+      Pop $0
+      StrCmp $0 error canceled
+      StrCmp $0 "" canceled
+      StrCpy $INSTDIR $0
+      Call ValidateLocation
+      ${If} $LocationError != ""
+        MessageBox MB_OK|MB_ICONEXCLAMATION "$LocationError"
+        Goto localOnly
+      ${EndIf}
+      ${If} $Previous != ""
+      ${AndIf} $Previous != $INSTDIR
+        MessageBox MB_YESNO|MB_ICONQUESTION "Move this account's app from $Previous to $INSTDIR? Setup removes the old app files after installation." IDNO canceled
+      ${EndIf}
     ${Else}
       ReadRegStr $0 HKLM "${REGKEY}AllUsers" "DisplayVersion"
       StrCmp $0 "${VERSION}" 0 failedMachine
-      IfFileExists "$PROGRAMFILES64\Hacksoft Bridge\${EXE}" 0 failedMachine
-      StrCpy $INSTDIR "$PROGRAMFILES64\Hacksoft Bridge"
-      Goto complete
+      ReadRegStr $0 HKLM "${REGKEY}AllUsers" "InstallLocation"
+      StrCmp $0 $INSTDIR 0 failedMachine
+      IfFileExists "$INSTDIR\${EXE}" complete failedMachine
+canceled:
+      SetErrorLevel 1
+      Quit
 failedMachine:
       SetErrorLevel 3
-      MessageBox MB_ICONSTOP|MB_OK "Setup could not verify the installation for all users. Check that Bridge is closed in every Windows session and try again."
+      MessageBox MB_ICONSTOP|MB_OK "Setup could not verify the shared installation. Check the folder and close Bridge in every Windows session."
       Abort
     ${EndIf}
   ${EndIf}
   ${If} $Machine == 1
     SetShellVarContext all
-    StrCpy $INSTDIR "$PROGRAMFILES64\Hacksoft Bridge"
     StrCpy $AppLabel "${PRODUCT} (all users)"
     StrCpy $Registration "${REGKEY}AllUsers"
   ${EndIf}
@@ -261,11 +377,32 @@ failedMachine:
   WriteRegDWORD SHCTX "$Registration" "NoRepair" 1
   IfErrors failedWrite
   WriteRegStr SHCTX "$Registration" "DisplayVersion" "${VERSION}"
-  IfErrors failedWrite complete
+  IfErrors failedWrite
+  ${If} $Previous != ""
+  ${AndIf} $Previous != $INSTDIR
+  ${AndIf} ${FileExists} "$Previous\Uninstall.exe"
+  ${AndIf} ${FileExists} "$Previous\${EXE}"
+    !insertmacro RemoveAppFiles "$Previous"
+    IfFileExists "$Previous\${EXE}" 0 +2
+      DetailPrint "Close the old copy and remove the remaining files from $Previous."
+  ${EndIf}
+  Goto complete
 failedWrite:
   SetErrorLevel 3
   Abort "Setup could not write the application files or shortcuts."
 complete:
+  ; Update only this user's existing startup choice. Other accounts are independent.
+  ${If} $Previous != ""
+  ${AndIf} $Previous != $INSTDIR
+    ReadRegStr $0 HKCU "${RUNKEY}" "HacksoftBridge"
+    ${If} $0 == '"$Previous\${EXE}" --tray'
+      WriteRegStr HKCU "${RUNKEY}" "HacksoftBridge" '"$INSTDIR\${EXE}" --tray'
+    ${ElseIf} $0 == '"$Previous\${EXE}" --tray --hotspot'
+      WriteRegStr HKCU "${RUNKEY}" "HacksoftBridge" '"$INSTDIR\${EXE}" --tray --hotspot'
+    ${ElseIf} $0 == '"$Previous\${EXE}" --tray --hotspot --adb'
+      WriteRegStr HKCU "${RUNKEY}" "HacksoftBridge" '"$INSTDIR\${EXE}" --tray --hotspot --adb'
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
 Function un.onInit
@@ -273,7 +410,9 @@ Function un.onInit
   SetShellVarContext current
   StrCpy $AppLabel "${PRODUCT}"
   StrCpy $Registration "${REGKEY}"
-  ${If} $INSTDIR == "$PROGRAMFILES64\Hacksoft Bridge"
+  ReadRegStr $SharedPath HKLM "${REGKEY}AllUsers" "InstallLocation"
+  ReadRegStr $UserPath HKCU "${REGKEY}" "InstallLocation"
+  ${If} $INSTDIR == $SharedPath
     UserInfo::GetAccountType
     Pop $0
     ${If} $0 != "Admin"
@@ -282,7 +421,7 @@ Function un.onInit
         Quit
       ${EndIf}
       ClearErrors
-      ExecShell "runas" "$PROGRAMFILES64\Hacksoft Bridge\Uninstall.exe"
+      ExecShell "runas" "$SharedPath\Uninstall.exe"
       IfErrors 0 +2
         SetErrorLevel 1
       Quit
@@ -290,7 +429,7 @@ Function un.onInit
     SetShellVarContext all
     StrCpy $AppLabel "${PRODUCT} (all users)"
     StrCpy $Registration "${REGKEY}AllUsers"
-  ${ElseIf} $INSTDIR != "$LOCALAPPDATA\Programs\Hacksoft Bridge"
+  ${ElseIf} $INSTDIR != $UserPath
     SetErrorLevel 3
     Abort
   ${EndIf}
@@ -309,16 +448,5 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\$AppLabel.lnk"
     DeleteRegKey SHCTX "$Registration"
   ${EndIf}
-  Delete "$INSTDIR\${EXE}"
-  Delete "$INSTDIR\LICENSE.txt"
-  Delete "$INSTDIR\MANUAL.md"
-  Delete "$INSTDIR\ThirdParty\android\LICENSE.TXT"
-  Delete "$INSTDIR\ThirdParty\android\THIRD-PARTY-NOTICES.TXT"
-  Delete "$INSTDIR\ThirdParty\dotnet\LICENSE.TXT"
-  Delete "$INSTDIR\ThirdParty\dotnet\THIRD-PARTY-NOTICES.TXT"
-  RMDir "$INSTDIR\ThirdParty\android"
-  RMDir "$INSTDIR\ThirdParty\dotnet"
-  RMDir "$INSTDIR\ThirdParty"
-  Delete "$INSTDIR\Uninstall.exe"
-  RMDir "$INSTDIR"
+  !insertmacro RemoveAppFiles "$INSTDIR"
 SectionEnd

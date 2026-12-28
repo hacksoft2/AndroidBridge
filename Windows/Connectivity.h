@@ -210,30 +210,39 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
 
 // Ask the already-running local SDK server for its transport list. A status
 // refresh must not start a server, launch an ADB console, or attach a phone.
-bool authorized(const string& reply){
+wstring adbModels(const string& reply){
     std::istringstream lines(reply);string line;
+    wstring labels;
     while(std::getline(lines,line)){
-        std::istringstream item(line);string serial,status;
-        if(item>>serial>>status&&status=="device"&&serial.find("emulator-")!=0)return true;
+        std::istringstream item(line);string serial,status,field,model;
+        if(!(item>>serial>>status)||status!="device"||serial.find("emulator-")==0)continue;
+        while(item>>field)if(field.find("model:")==0){model=field.substr(6);break;}
+        std::replace(model.begin(),model.end(),'_',' ');
+        if(!labels.empty())labels+=L", ";
+        labels+=model.empty()?L"Android":wide(model);
     }
-    return false;
+    return labels;
 }
-bool probeAdb(){
+string adbQuery(const string& transport={}){
     struct Socket {SOCKET s;~Socket(){if(s!=INVALID_SOCKET)closesocket(s);}} local{socket(AF_INET,SOCK_STREAM,IPPROTO_TCP)};
-    SOCKET s=local.s;if(s==INVALID_SOCKET)return false;
+    SOCKET s=local.s;if(s==INVALID_SOCKET)return {};
     sockaddr_in dest{};dest.sin_family=AF_INET;dest.sin_port=htons(5037);dest.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
-    u_long async=1;if(ioctlsocket(s,FIONBIO,&async))return false;
+    u_long async=1;if(ioctlsocket(s,FIONBIO,&async))return {};
     if(connect(s,(sockaddr*)&dest,sizeof dest)!=0){
-        if(WSAGetLastError()!=WSAEWOULDBLOCK)return false;
+        if(WSAGetLastError()!=WSAEWOULDBLOCK)return {};
         fd_set ready,err;FD_ZERO(&ready);FD_ZERO(&err);FD_SET(s,&ready);FD_SET(s,&err);
         timeval wait{0,350000};
-        if(select(0,nullptr,&ready,&err,&wait)<=0||FD_ISSET(s,&err))return false;
+        if(select(0,nullptr,&ready,&err,&wait)<=0||FD_ISSET(s,&err))return {};
     }
-    async=0;if(ioctlsocket(s,FIONBIO,&async))return false;
+    async=0;if(ioctlsocket(s,FIONBIO,&async))return {};
     DWORD timeout=500;
-    if(setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,(char*)&timeout,sizeof timeout))return false;
-    constexpr char request[]="000chost:devices";
-    if(send(s,request,sizeof(request)-1,0)!=sizeof(request)-1)return false;
+    if(setsockopt(s,SOL_SOCKET,SO_RCVTIMEO,(char*)&timeout,sizeof timeout))return {};
+    auto request=[&](const string& query){
+        char header[5]{};
+        sprintf_s(header,"%04x",(unsigned)query.size());
+        auto message=string(header)+query;
+        return send(s,message.data(),(int)message.size(),0)==(int)message.size();
+    };
     auto receive=[&](char* buffer,int count){
         auto until=GetTickCount64()+950;
         while(count>0&&GetTickCount64()<until){
@@ -242,25 +251,97 @@ bool probeAdb(){
         }
         return count==0;
     };
+    if(!transport.empty()){
+        if(transport.size()>15||transport.find_first_not_of("0123456789")!=string::npos)return {};
+        auto selectService=[&](const string& query){
+            char ack[4];
+            return request(query)&&receive(ack,4)&&!memcmp(ack,"OKAY",4);
+        };
+        if(!selectService("host:transport-id:"+transport)||
+           !selectService("localabstract:ca.hacksoft.bridge.status.v1"))return {};
+        string tag(12,0);
+        return receive(tag.data(),12)?tag:string{};
+    }
+    if(!request("host:devices-l"))return {};
     char header[9]{};
-    if(!receive(header,8)||memcmp(header,"OKAY",4)||strspn(header+4,"0123456789abcdefABCDEF")!=4)return false;
+    if(!receive(header,8)||memcmp(header,"OKAY",4)||strspn(header+4,"0123456789abcdefABCDEF")!=4)return {};
     int length=(int)strtoul(header+4,nullptr,16);
     string response(length,0);
-    return length>0&&receive(response.data(),length)&&authorized(response);
+    return (!length||receive(response.data(),length))?response:string{};
 }
-struct Snapshot {bool adb=false,joined=false,visible=false;};
+// Only report the transports that reach this Bluetooth session. A different
+// phone, an offline entry or a model-name match alone is not sufficient.
+template<class Match>
+BYTE transportFlags(const vector<mirror::Phone>& rows,const wstring& gateway,Match match){
+    BYTE flags=0;
+    for(const auto& row:rows){
+        if(!match(row))continue;
+        if(!row.wireless)flags|=1;
+        else if(!gateway.empty()&&row.serial.find(gateway+L":")==0)flags|=4;
+        else flags|=2;
+    }
+    return !flags&&!rows.empty()?0x10:flags;
+}
+struct RouteCache {
+    string session;
+    std::map<wstring,bool> matches;
+    ULONGLONG expires=0;
+    BYTE checkRoutes(const string& tag,const string& listing,const wstring& gateway){
+        auto now=GetTickCount64();
+        if(tag!=session||now>=expires){
+            session=tag;matches.clear();expires=now+30000;
+        }
+        if(tag.empty())return 0;
+        auto rows=mirror::phones(wide(listing));
+        std::map<wstring,bool> live;
+        BYTE flags=transportFlags(rows,gateway,[&](const mirror::Phone& row){
+            auto key=row.id+L" "+row.serial;
+            auto cached=matches.find(key);
+            bool found=cached!=matches.end()?cached->second:
+                adbQuery(std::to_string(_wcstoui64(row.id.c_str(),nullptr,10)))==tag;
+            if(found)live[key]=true;
+            return found;
+        });
+        matches.swap(live);
+        return flags;
+    }
+};
+struct Snapshot {
+    wstring models,network;
+    bool joined=false,visible=false;
+};
 Snapshot inspect(){
     Snapshot snapshot;
+    // tick starts only one probe at a time. Keep the last positive match
+    // briefly to avoid waking the phone on every tray refresh.
+    static RouteCache cache;
+    auto session=statusChannel.current();
     try{
-        snapshot.adb=probeAdb();
+        auto listing=adbQuery();
+        snapshot.models=adbModels(listing);
+        wstring gateway;
         auto name=cachedName(),profile=explicitProfile();
         const bool automatic=profile.empty();
         Wifi wifi;auto list=nearby(wifi);
         if(profile.empty())profile=name.empty()?read(L"WiFi"):profileFor(name,list,wifi);
         for(auto& pair:list)if((!profile.empty()&&pair.second==profile)||
-            (automatic&&!name.empty()&&name==pair.first))snapshot.visible=true;
-        if(!profile.empty())for(auto id:wifi.adapters)if(wifi.connected(id)==profile)snapshot.joined=true;
-    }catch(...){}
+            (automatic&&!name.empty()&&name==pair.first)){
+            snapshot.visible=true;snapshot.network=pair.first;break;
+        }
+        for(auto id:wifi.adapters){
+            if(profile.empty()&&name.empty())break;
+            wstring ssid;
+            auto current=wifi.connected(id,&ssid);
+            if((!profile.empty()&&current==profile)||(automatic&&!name.empty()&&ssid==name)){
+                snapshot.joined=true;
+                snapshot.network=validName(ssid)?ssid:current;
+                if(!session.empty())gateway=wifi.gateway(id,current);
+                break;
+            }
+        }
+        auto routes=cache.checkRoutes(session,listing,gateway);
+        statusChannel.publish(session,(BYTE)(0x80|(snapshot.joined?8:0)|routes));
+    }catch(...){statusChannel.publish(session,0x90);}
     return snapshot;
 }
 inline std::future<Snapshot> probe;
@@ -340,8 +421,10 @@ void tick(){
     if(probe.valid()&&probe.wait_for(milliseconds(0))==std::future_status::ready){
         auto observation=probe.get();
         bool detected=observation.joined||observation.visible||GetTickCount64()<confirmedUntil;
-        if(adbActive!=observation.adb||hotspotActive!=detected||joinedWifi!=observation.joined){
-            adbActive=observation.adb;hotspotActive=detected;joinedWifi=observation.joined;
+        if(adbLabel!=observation.models||hotspotLabel!=observation.network||
+           hotspotActive!=detected||joinedWifi!=observation.joined){
+            adbLabel=observation.models;hotspotLabel=observation.network;
+            adbActive=!adbLabel.empty();hotspotActive=detected;joinedWifi=observation.joined;
             iconUpdate();
         }
     }
