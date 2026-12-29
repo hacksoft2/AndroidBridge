@@ -1,10 +1,10 @@
-using namespace Hacksoft.AndroidBridge.V160
+using namespace Hacksoft.AndroidBridge.V161
 using namespace System.Management.Automation
 
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Hacksoft Android Bridge requires PowerShell 7.2 or later for Windows x64.'
 }
-if (!('Hacksoft.AndroidBridge.V160.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
+if (!('Hacksoft.AndroidBridge.V161.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
 [Native]::Initialize((Resolve-Path -LiteralPath "$PSScriptRoot\HacksoftBridge.Core.dll" -ErrorAction Stop).ProviderPath)
 
 function Invoke-Bridge {

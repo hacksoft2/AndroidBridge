@@ -537,7 +537,8 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 HWND bridgeWindow(){
-    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.0");
+    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.1");
+    if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.0");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.5.0");
     return found?found:FindWindowW(L"#32770",L"Hacksoft Android Bridge");
 }

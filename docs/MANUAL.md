@@ -1,6 +1,6 @@
 # Hacksoft Android Bridge user manual
 
-**Windows 1.6.0 and Android 1.1.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.0)
+**Windows 1.6.1 and Android 1.1.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.1)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -16,13 +16,13 @@ In the main window or tray menu, select **User manual**. Search for a term such 
 
 ### Verify the downloads
 
-For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.0). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
+For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.1). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
-certutil -hashfile Hacksoft-Android-Bridge-Setup-1.6.0-x64.exe SHA256
-certutil -hashfile HacksoftBridge-Portable-1.6.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge-PowerShell-1.6.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge.1.6.0.nupkg SHA256
+certutil -hashfile Hacksoft-Android-Bridge-Setup-1.6.1-x64.exe SHA256
+certutil -hashfile HacksoftBridge-Portable-1.6.1-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge-PowerShell-1.6.1-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge.1.6.1.nupkg SHA256
 certutil -hashfile HacksoftBridge-1.1.0.apk SHA256
 type SHA256.txt
 ```
@@ -31,7 +31,7 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.6.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.6.1 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
 2. Keep **Open Hacksoft Android Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
 4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.1.0 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.

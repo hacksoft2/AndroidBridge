@@ -2,18 +2,18 @@
 
 Hacksoft Android Bridge lets a Windows PC ask a paired Android phone to turn on its mobile hotspot over Bluetooth. The PC can then join the saved Wi-Fi network and reconnect ADB. The Bluetooth request works even when the PC has no Internet connection.
 
-[Download version 1.6.0](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.0) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+[Download version 1.6.1](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.6.1) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
 
 ## Install a prebuilt package
 
 | Download | Use |
 | --- | --- |
-| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/Hacksoft-Android-Bridge-Setup-1.6.0-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
-| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/HacksoftBridge-Portable-1.6.0-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
-| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/HacksoftAndroidBridge-PowerShell-1.6.0-x64.zip) | Use [15 PowerShell commands](PowerShell/HacksoftAndroidBridge/README.md) with the same native DLL. |
-| [Android APK 1.1.0](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/HacksoftBridge-1.1.0.apk) | Install the companion directly on your phone. |
+| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/Hacksoft-Android-Bridge-Setup-1.6.1-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
+| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/HacksoftBridge-Portable-1.6.1-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
+| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/HacksoftAndroidBridge-PowerShell-1.6.1-x64.zip) | Use [15 PowerShell commands](PowerShell/HacksoftAndroidBridge/README.md) with the same native DLL. |
+| [Android APK 1.1.0](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/HacksoftBridge-1.1.0.apk) | Install the companion directly on your phone. |
 
-Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/SHA256.txt).
+Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/SHA256.txt).
 
 1. Run the installer. Choose **All users on this PC** or **Only my Windows account**. Keep the suggested folder or use **Browse** to select another one. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
 2. Pair the devices in Bluetooth settings. Open Bridge on both devices. Allow **Nearby devices** and notifications on the phone.
@@ -110,7 +110,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.1.0 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.6.0 x64.exe`. The installer requires a signed 1.1.0 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.1.0 APK from the release. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.6.1 x64.exe`. The installer requires a signed 1.1.0 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ### Build the optional PowerShell module
 
@@ -123,7 +123,7 @@ Build the Windows app first. Use Windows x64 PowerShell 7.2 or later with Micros
 
 The build writes a ZIP and a local `.nupkg` to `Binaries`. It copies the desktop DLL into the module, checks that the two files match and keeps your account settings out of the packages. It does not publish the module. See [module setup and examples](PowerShell/HacksoftAndroidBridge/README.md).
 
-The package includes English help for all 15 commands. To build update files for a local test, run `.\PowerShell\Build-Module.ps1 -HelpFeedPath .\Binaries\Help`. The public [help feed](https://hacksoft2.github.io/powershell-module-help/) supports en-GB, en-US and en-CA. The module is now `HacksoftAndroidBridge`. Install it once under the new name. It retains the original commands and settings. Use the [module release checksums](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.0/SHA256.txt) for the renamed ZIP and package. To test a real help download after building, run `.\Tests\PowerShell.ps1 -OnlineHelp`.
+The package includes English help for all 15 commands. To build update files for a local test, run `.\PowerShell\Build-Module.ps1 -HelpFeedPath .\Binaries\Help`. The public [help feed](https://hacksoft2.github.io/powershell-module-help/) supports en-GB, en-US and en-CA. The module is now `HacksoftAndroidBridge`. Install it once under the new name. It retains the original commands and settings. Use the [module release checksums](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.6.1/SHA256.txt) for the renamed ZIP and package. To test a real help download after building, run `.\Tests\PowerShell.ps1 -OnlineHelp`.
 
 ```powershell
 Import-Module HacksoftAndroidBridge

@@ -37,11 +37,17 @@ struct MirrorRecord {
     void close()const{
         Handle proc;proc.h=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|SYNCHRONIZE,FALSE,pid);
         require(checkProcess(proc.h),L"The mirror has already closed.");
-        EnumWindows([](HWND h,LPARAM id)->BOOL{
-            DWORD p=0;GetWindowThreadProcessId(h,&p);
-            if(p==(DWORD)id&&IsWindowVisible(h))PostMessageW(h,WM_CLOSE,0,0);
-            return TRUE;
-        },pid);
+        // scrcpy can still be waiting for the first video frame. Send one
+        // close request as soon as the SDL window exists, then allow a flush.
+        for(int i=0;i<100;++i){
+            if(WaitForSingleObject(proc.h,0)==WAIT_OBJECT_0)return;
+            if(!EnumWindows([](HWND h,LPARAM id)->BOOL{
+                DWORD p=0;GetWindowThreadProcessId(h,&p);
+                if(p==(DWORD)id&&IsWindowVisible(h)&&PostMessageW(h,WM_CLOSE,0,0))return FALSE;
+                return TRUE;
+            },pid))break;
+            if(WaitForSingleObject(proc.h,100)==WAIT_OBJECT_0)return;
+        }
         require(WaitForSingleObject(proc.h,5000)==WAIT_OBJECT_0,L"Close the scrcpy window or run Bridge and PowerShell at the same privilege level.");
     }
 };

@@ -1,6 +1,6 @@
 @{
     RootModule = 'HacksoftAndroidBridge.psm1'
-    ModuleVersion = '1.6.0'
+    ModuleVersion = '1.6.1'
     GUID = '3a5620a3-7a41-4006-937e-6a324365465f'
     Author = 'Hacksoft'
     CompanyName = 'Hacksoft'
