@@ -1,7 +1,7 @@
 # Hacksoft Android Bridge for Android
 
 ## Get started
-Hacksoft Android Bridge lets an approved Windows computer ask this phone to turn on its Wi-Fi hotspot over Bluetooth. The computer can then join the network. This can use mobile data. Your carrier may limit tethering.
+Hacksoft Android Bridge lets an approved Windows computer ask this phone to turn its Wi-Fi hotspot on or off over Bluetooth. Turning it off disconnects all hotspot users. On Samsung, run **Set up automatic hotspot** again on the PC to add the separate Off routine. For manual setup, see **Hotspot setup** in the phone app. The computer can then join the network. This can use mobile data. Your carrier may limit tethering.
 
 Use an ARM64 phone with Android 16 or later and a Windows 11 x64 PC with Bluetooth Classic. Install Bridge on both devices. You can use the Windows setup wizard over an authorized USB cable, or open the signed APK on the phone.
 

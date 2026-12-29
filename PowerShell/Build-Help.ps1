@@ -4,7 +4,7 @@
 param(
     [Parameter(Mandatory)][string]$ModulePath,
     [string]$FeedPath,
-    [version]$HelpVersion = '1.7.0.1'
+    [version]$HelpVersion = '1.7.1.0'
 )
 $ErrorActionPreference = 'Stop'
 $manifest = Import-PowerShellDataFile "$ModulePath\HacksoftAndroidBridge.psd1"
@@ -41,6 +41,16 @@ $value
 </command:parameter>
 "@
     }
+    $syntax = if ($name -eq 'Connect-Hotspot') {
+        foreach ($set in 'WiFi','USB') {
+            $subset = for ($index=0; $index -lt $fn.Body.ParamBlock.Parameters.Count; $index++) {
+                if ($fn.Body.ParamBlock.Parameters[$index].Extent.Text.Contains("ParameterSetName='$set'")) { $parameters[$index] }
+            }
+            "<command:syntaxItem><maml:name>$name</maml:name>$subset</command:syntaxItem>"
+        }
+    } else {
+        "<command:syntaxItem><maml:name>$name</maml:name>$parameters</command:syntaxItem>"
+    }
     $number = 0
     $examples = foreach ($example in $info.Examples) {
         $number++
@@ -51,7 +61,7 @@ $value
 <command:command>
 <command:details><command:name>$name</command:name><maml:description>$(New-HelpParagraphs $info.Synopsis)</maml:description><command:verb>$verb</command:verb><command:noun>$noun</command:noun></command:details>
 <maml:description>$(New-HelpParagraphs $info.Description)</maml:description>
-<command:syntax><command:syntaxItem><maml:name>$name</maml:name>$parameters</command:syntaxItem></command:syntax>
+<command:syntax>$syntax</command:syntax>
 <command:parameters>$parameters</command:parameters>
 <command:inputTypes><command:inputType><dev:type><maml:name>$(ConvertTo-HelpXml $info.Inputs[0])</maml:name></dev:type></command:inputType></command:inputTypes>
 <command:returnValues><command:returnValue><dev:type><maml:name>$(ConvertTo-HelpXml $info.Outputs[0])</maml:name></dev:type></command:returnValue></command:returnValues>

@@ -1,10 +1,10 @@
-using namespace Hacksoft.AndroidBridge.V170
+using namespace Hacksoft.AndroidBridge.V171
 using namespace System.Management.Automation
 
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Hacksoft Android Bridge requires PowerShell 7.2 or later for Windows x64.'
 }
-if (!('Hacksoft.AndroidBridge.V170.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
+if (!('Hacksoft.AndroidBridge.V171.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
 [Native]::Initialize((Resolve-Path -LiteralPath "$PSScriptRoot\HacksoftBridge.Core.dll" -ErrorAction Stop).ProviderPath)
 
 function Invoke-Bridge {
@@ -43,6 +43,8 @@ function Invoke-Bridge {
             [pscustomobject]@{ DeviceSerial=$row[0]; DeviceModel=$row[1]; ProcessId=[int]$row[2]; Status=$row[3] }
         } elseif ($Task -in 'Phones','RegisterPhone') {
             [pscustomobject]@{ Name=$row[0]; BluetoothAddress=$row[1]; Status=$row[3] }
+        } elseif ($Task -in 'UsbOn','UsbOff') {
+            [pscustomobject]@{ DeviceSerial=$row[0]; DeviceModel=$row[1]; Transport='USB'; Gateway=$row[2]; Status=$row[3] }
         } elseif ($Task -eq 'Hotspot') {
             [pscustomobject]@{ HotspotProfile=$row[0]; Gateway=$row[1]; Status=$row[3] }
         } elseif (!$row[0] -and $Task -eq 'Devices') { Write-Warning $row[3] }
@@ -111,32 +113,66 @@ function Get-HotspotProfile {
 function Connect-Hotspot {
     <#
     .SYNOPSIS
-    Turn on a paired Android hotspot over Bluetooth and join its Wi-Fi network.
+    Connect to an Android Wi-Fi hotspot or use USB tethering.
     .DESCRIPTION
     After one-time setup, the phone can stay locked with the screen off. Keep it powered on and the Bridge tile enabled. On a compatible phone, this command can start sharing without Internet access or a prior ADB connection. Use Register-BridgePhone to pair once. The module reuses the desktop Bluetooth connection when available or connects directly. Wait for Wi-Fi and a gateway. Changing Wi-Fi networks can interrupt Internet access and use mobile data.
     .PARAMETER HotspotProfile
     Name of the saved Windows Wi-Fi profile. Press Tab to list profiles. If omitted, Bridge uses its saved profile when available.
+    .PARAMETER USB
+    Use USB tethering instead of Wi-Fi. Connect a data cable and authorize USB debugging. Bridge requests RNDIS and checks that Windows has the phone's USB gateway. USB mode changes can interrupt ADB, file transfers and mirroring. Windows chooses the Internet route. Mobile data charges can apply.
+    .PARAMETER DeviceSerial
+    Select an authorized USB phone by serial number with -USB. Press Tab to list connected USB phones. Required if multiple USB phones are present.
+    .PARAMETER Disconnect
+    With -USB, stop USB tethering and request charging mode. This leaves the Wi-Fi hotspot and the phone's default USB mode unchanged.
     .PARAMETER WiFiOnly
     Join the saved network without sending a Bluetooth request. The hotspot must already be on.
     .EXAMPLE
     Connect-Hotspot
     .EXAMPLE
     Connect-Hotspot -HotspotProfile 'My phone' -WiFiOnly
+    .EXAMPLE
+    Connect-Hotspot -USB
+    .EXAMPLE
+    Connect-Hotspot -USB -DeviceSerial 'ABC123' -Disconnect
     .INPUTS
     None. This command does not accept pipeline input.
     .OUTPUTS
-    System.Management.Automation.PSCustomObject with HotspotProfile, Gateway and Status.
+    System.Management.Automation.PSCustomObject with Gateway and Status. Wi-Fi includes HotspotProfile. USB includes DeviceSerial, DeviceModel and Transport.
     .NOTES
     Requires Windows x64 and PowerShell 7.2 or later.
     .LINK
     Get-HotspotProfile
     #>
-    [CmdletBinding(SupportsShouldProcess)]
+    [CmdletBinding(SupportsShouldProcess, DefaultParameterSetName='WiFi')]
     param(
+        [Parameter(ParameterSetName='WiFi')]
         [ArgumentCompleter({param($c,$p,$w) & (Get-Module HacksoftAndroidBridge) { Complete-BridgeValue @args } $p $w})]
         [ValidateNotNullOrEmpty()][string]$HotspotProfile,
-        [switch]$WiFiOnly
+        [Parameter(ParameterSetName='WiFi')][switch]$WiFiOnly,
+        [Parameter(Mandatory,ParameterSetName='USB')][switch]$USB,
+        [Parameter(ParameterSetName='USB')]
+        [ArgumentCompleter({
+            param($command,$parameter,$word)
+            $prefix = $word.Trim([char[]]@(34,39))
+            foreach ($device in Get-ADBDevice -WarningAction SilentlyContinue) {
+                if ($device.Transport -eq 'USB' -and $device.DeviceSerial.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)) {
+                    "'$($device.DeviceSerial)'"
+                }
+            }
+        })]
+        [ValidateNotNullOrEmpty()][string]$DeviceSerial,
+        [Parameter(ParameterSetName='USB')][switch]$Disconnect
     )
+    if ($PSCmdlet.ParameterSetName -eq 'USB') {
+        if (!$USB) { throw 'Specify -USB to change USB tethering.' }
+        $target = if ($DeviceSerial) { $DeviceSerial } else { 'Authorized USB phone' }
+        $action = if ($Disconnect) { 'Turn off USB tethering' } else { 'Turn on USB tethering' }
+        if ($PSCmdlet.ShouldProcess($target,$action)) {
+            $task = if ($Disconnect) { 'UsbOff' } else { 'UsbOn' }
+            Invoke-Bridge $task $PSBoundParameters
+        }
+        return
+    }
     $target = if ($HotspotProfile) { $HotspotProfile } else { 'Saved hotspot' }
     if ($PSCmdlet.ShouldProcess($target,'Connect Wi-Fi')) {
         Invoke-Bridge Hotspot $PSBoundParameters

@@ -112,6 +112,7 @@ struct Outcome {
     wstring message;
     vector<wstring> choices;
     bool known=false;
+    bool connected=false;
 };
 void rememberJoined(const wstring& profile){
     if(!profile.empty()&&read(L"WiFi").empty()&&read(L"Profile selected")!=L"none")write(L"WiFi",profile);
@@ -206,7 +207,7 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
         if(cancelJoin||gateway.empty())return {};
         rememberJoined(profile);
         if(mode==Restore::Adb&&!recovery::paused())return restoreAdb(wifi,profile,gateway);
-        return {L"Wi-Fi connected to "+profile+L". The hotspot gateway is ready."};
+        return {L"Wi-Fi connected to "+profile+L". The hotspot gateway is ready.",{},false,true};
     }catch(const Stop& e){return {e.why};}
     catch(...){return {L"Windows could not connect to the hotspot. Check Settings and Wi-Fi access."};}
 }
@@ -332,6 +333,7 @@ BOOL CALLBACK mirrorWindow(HWND h,LPARAM result){
 struct Snapshot {
     wstring models,network,mirrors;
     notices::Links adbLinks,mirrorLinks;
+    vector<UsbTarget> usb;
     StatusFrame rates;
     bool joined=false,visible=false,gatewayAdb=false;
     wstring profile,gateway;
@@ -351,6 +353,7 @@ Snapshot inspect(){
         }
         auto listing=adbQuery();
         snapshot.models=adbModels(listing,&snapshot.adbLinks);
+        snapshot.usb=usbTether::candidates(wide(listing));
         wstring gateway;
         auto name=cachedName(),profile=explicitProfile();
         const bool automatic=profile.empty();
@@ -384,7 +387,15 @@ Snapshot inspect(){
 }
 inline std::future<Snapshot> probe;
 inline ULONGLONG nextProbe=0;
-void begin(Restore mode=Restore::None){
+inline bool trayRequest=false,stopping=false;
+void stopSharing(){
+    standalone=trayRequest=stopping=true;
+    button(HOTSPOT,false);
+    detail(L"Waiting for the phone to turn off the hotspot…");
+    sendHotspot='X';
+}
+void begin(Restore mode=Restore::None,bool fromTray=false){
+    trayRequest=fromTray;
     requestMode=mode;
     standalone=true;
     before.clear();
@@ -396,6 +407,8 @@ void begin(Restore mode=Restore::None){
     detail(L"Waiting for your phone to turn on the hotspot…");
 }
 void onLostConnection(){
+    if(trayRequest)notices::post(L"Bluetooth disconnected. Check the phone’s hotspot status.",true);
+    trayRequest=stopping=false;
     watch.lost();returning=false;
     if(joiningHotspot)cancelJoin=true;
 }
@@ -433,7 +446,21 @@ void reply(LPARAM response){
     bool mainRequest=standalone;standalone=false;
     auto mode=requestMode;requestMode=Restore::None;
     bool back=returning;returning=false;
+    if(stopping){
+        stopping=trayRequest=false;
+        button(HOTSPOT,state==Online&&!joiningHotspot);
+        if(response=='X'){
+            phoneSharing=Sharing::Disabled;
+            confirmedUntil=0;nextProbe=0;
+        }
+        auto message=response=='X'?L"Mobile hotspot turned off.":
+            response=='R'?L"The phone is busy. Try again in a few seconds.":
+            L"Could not confirm that the hotspot turned off. Check the Off routine in Set up automatic hotspot.";
+        detail(message);notices::post(message,response!='X');
+        return;
+    }
     if(response=='S'||response=='U'){
+        trayRequest=false;
         button(HOTSPOT,state==Online&&!joiningHotspot);
         detail(response=='S'?L"Hotspot recovery paused. Turn on the hotspot manually to resume.":
             L"Update the Android companion for automatic reconnection.");
@@ -455,13 +482,28 @@ void reply(LPARAM response){
                mainRequest?L"Phone hotspot on. Automatic Wi-Fi joining is off in Settings.":
                            L"Phone hotspot on. Connecting to Wi-Fi for ADB.");
     }
-    if(mainRequest&&mode==Restore::None&&!IsWindowVisible(window))show();
+    if(trayRequest&&!joiningHotspot){
+        trayRequest=false;
+        notices::post(response=='O'?L"Mobile hotspot turned on.":
+            response=='R'?L"Wait 10 seconds before requesting the hotspot again.":
+            L"Hotspot not confirmed. Check the phone and the Samsung routine.",response!='O');
+    }
 }
 // The tray shortcut uses the same Auto operation as the ADB window. Do not
 // inherit a manual endpoint, start scrcpy, or overwrite the user's mode.
 inline std::future<mirror::Reply> quickJob;
 inline std::atomic<bool> cancelQuick{false};
-bool adbBusy(){return quickJob.valid();}
+inline std::future<usbTether::Result> usbJob;
+bool adbBusy(){return quickJob.valid()||usbJob.valid();}
+void tether(UsbTarget selected,bool enable){
+    try{
+        usbJob=std::async(std::launch::async,[selected,enable]{
+            std::atomic<bool> cancel{false};
+            return usbTether::run(selected,enable,cancel);
+        });
+        detail(enable?L"Starting USB tethering…":L"Stopping USB tethering…");
+    }catch(...){notices::post(L"Could not start the USB request.",true);}
+}
 bool canConnectAdb(){
     return !adbBusy()&&!joiningHotspot&&!standalone&&!sendHotspot&&state!=Pairing;
 }
@@ -482,8 +524,9 @@ mirror::Settings quickSettings(bool online,bool joined){
 }
 void adbResult(bool success,const wstring& status){
     detail(status.c_str());
-    if(!success&&(!IsWindowVisible(window)||IsIconic(window)))
-        notices::post(L"Could not connect ADB. Open Hacksoft Android Bridge for details.",true);
+    if(!success)notices::post(L"Could not connect ADB. Open Hacksoft Android Bridge for details.",true);
+    else if(adbActive&&notices::changes.pending[notices::Adb].empty())
+        notices::post(L"ADB connected."); // New connections also have a device-specific notification.
 }
 void connectAdb(){
     if(!canConnectAdb())return;
@@ -516,6 +559,14 @@ void checkRecovery(const Snapshot& snap,ULONGLONG now){
 }
 void tick(){
     using namespace std::chrono;
+    if(usbJob.valid()&&usbJob.wait_for(milliseconds(0))==std::future_status::ready){
+        bool failed=false;
+        wstring message;
+        try{message=usbJob.get().message;}
+        catch(const Stop& error){message=error.why;failed=true;}
+        catch(...){message=L"USB tethering failed. Check the phone.";failed=true;}
+        detail(message.c_str());notices::post(message,failed);nextProbe=0;
+    }
     if(quickJob.valid()&&quickJob.wait_for(milliseconds(0))==std::future_status::ready){
         try{
             auto result=quickJob.get();
@@ -528,7 +579,14 @@ void tick(){
         button(HOTSPOT,state==Online);
         if(generation==joinGeneration&&!cancelJoin){
             detail(result.message.c_str());
-            if(!result.choices.empty()){
+            if(trayRequest){
+                trayRequest=false;
+                if(!result.choices.empty())
+                    notices::post(L"Open Bridge and select Turn on mobile hotspot to finish Wi-Fi setup.",true);
+                else if(!result.connected)notices::post(result.message.empty()?L"Wi-Fi connection not confirmed.":result.message,true);
+                else if(joinedWifi&&notices::changes.pending[notices::Hotspot].empty())
+                    notices::post(L"Mobile hotspot connected.");
+            }else if(!result.choices.empty()){
                 Choice choice{std::move(result.choices),result.known};
                 if(DialogBoxParamW(GetModuleHandle(nullptr),MAKEINTRESOURCEW(IDD_NETWORK),window,Choice::proc,(LPARAM)&choice)==1){
                     auto name=choice.names.at(choice.selected);
@@ -545,6 +603,7 @@ void tick(){
     }
     if(probe.valid()&&probe.wait_for(milliseconds(0))==std::future_status::ready){
         auto observation=probe.get();
+        trayUsb=std::move(observation.usb);
         notices::Links joined;
         if(observation.joined)joined.emplace(observation.network,observation.network);
         auto now=GetTickCount64();
@@ -571,6 +630,7 @@ void cancel(){
     cancelQuick=true;
     watch={};returning=false;
     signIn={};requestMode=Restore::None;
+    trayRequest=stopping=false;
     cancelJoin=true;standalone=false;confirmedUntil=0;nextProbe=0;
 }
 } // namespace connectivity

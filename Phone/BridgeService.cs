@@ -142,7 +142,8 @@ public sealed partial class BridgeService : Service
     internal static string SafeName(string? value) {
         string name=new string((value??"").Where(c=>!char.IsControl(c)&&c!='\u2028'&&c!='\u2029').Take(48).ToArray()).Trim();
         // A remote name must not trigger the user's notification-based Samsung routine.
-        if(name.Length==0||name.Contains(RoutineTrigger,StringComparison.OrdinalIgnoreCase))return "Computer";
+        if(name.Length==0||name.Contains(RoutineTrigger,StringComparison.OrdinalIgnoreCase)||
+           name.Contains(StopTrigger,StringComparison.OrdinalIgnoreCase))return "Computer";
         return char.IsHighSurrogate(name[^1])?name[..^1]:name;
     }
     Notification Notice(string text) {
@@ -328,7 +329,11 @@ public sealed partial class BridgeService : Service
         byte[] publicKey=pairing?new byte[64]:Convert.FromBase64String(trusted!.Key);
         while(!stopped&&!peer.Closed.IsCancellationRequested){
             var challenge=RandomNumberGenerator.GetBytes(33);
-            if(peer.Tag!=null)"HBS2RATEAUTO"u8.CopyTo(challenge.AsSpan(1));
+            if(peer.Tag!=null){
+                // Preserve the AUTO prefix for older clients. Leave 16 fresh random bytes.
+                "HBS2RATEAUTOOFF"u8.CopyTo(challenge.AsSpan(1));
+                challenge[16]=(byte)(sharing switch {1=>'1',0=>'0',_=>'?'});
+            }
             FileOffer? offer;
             lock(gate)offer=peer.Offer;
             if(offer!=null)"HBS2RATEFILE"u8.CopyTo(challenge.AsSpan(1));
@@ -379,7 +384,7 @@ public sealed partial class BridgeService : Service
                         peer.Status=next;peer.Rx=rx;peer.Tx=tx;
                         if(peer==active.Displayed)RefreshNotice();
                     }
-                }else if(cmd=='H'||cmd=='R'||cmd=='T')Focus(peer);
+                }else if(cmd=='H'||cmd=='R'||cmd=='T'||cmd=='X')Focus(peer);
             }
             if(offer!=null){
                 if(cmd=='F'){
@@ -395,6 +400,7 @@ public sealed partial class BridgeService : Service
                 lock(gate)peer.Offer=null;
             }
             if(cmd=='H'||cmd=='R'||cmd=='T')result=await RequestHotspot(peer,cmd!='H',cmd=='T');
+            else if(cmd=='X')result=await StopSharing(peer);
             watchdog.Change(45000,Timeout.Infinite);
             output.WriteByte(result);output.Flush();
         }
@@ -403,6 +409,7 @@ public sealed partial class BridgeService : Service
     // This string is also the Samsung routine's filter. Never use it in service
     // status messages, pairing, or any notification without a signed H request.
     internal const string RoutineTrigger="Hotspot request approved";
+    internal const string StopTrigger="Stop sharing approved";
     sealed class WifiState : Java.Lang.Object,TetheringManager.ITetheringEventCallback {
         internal Action<bool>? Changed;
         internal readonly TaskCompletionSource<bool> Initial=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -425,14 +432,15 @@ public sealed partial class BridgeService : Service
         Report("Wi-Fi hotspot is on");
         return (byte)'O';
     }
-    bool SendTrigger(Peer peer) {
+    bool SendTrigger(Peer peer,bool stop=false) {
         try {
             if(stopped || !Alerts.AreNotificationsEnabled() ||
                Alerts.GetNotificationChannel(Automation)?.Importance==NotificationImportance.None)return false;
             Alerts.Cancel(42);
             Alerts.Cancel(43);
             var note=new Notification.Builder(this,Automation).SetSmallIcon(Resource.Drawable.bridge)!
-                .SetContentTitle(RoutineTrigger)!.SetContentText(RoutineTrigger+" · Starting Wi-Fi sharing")!
+                .SetContentTitle(stop?StopTrigger:RoutineTrigger)!
+                .SetContentText(stop?"Stopping Wi-Fi sharing":RoutineTrigger+" · Starting Wi-Fi sharing")!
                 .SetVisibility(NotificationVisibility.Private)!.SetTimeoutAfter(12000)!.Build();
             lock(gate){
                 if(!Live(peer))return false;
@@ -442,6 +450,42 @@ public sealed partial class BridgeService : Service
         }catch(Exception){return false;}
     }
     readonly SemaphoreSlim hotspotGate=new(1,1);
+    sealed class StopResult : Java.Lang.Object,TetheringManager.IStopTetheringCallback {
+        internal readonly TaskCompletionSource<bool> Done=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void OnStopTetheringSucceeded()=>Done.TrySetResult(true);
+        public void OnStopTetheringFailed(int error)=>Done.TrySetResult(false);
+    }
+    async Task<byte> StopSharing(Peer peer){
+        if(!hotspotGate.Wait(0))return (byte)'R';
+        try{
+            var token=peer.Closed.Token;
+            if(sharing<0)return (byte)'N';
+            if(sharing==1&&tethering!=null){
+                try{
+                    var cb=new StopResult();
+                    var req=new TetheringManager.TetheringRequest.Builder((int)TetheringManagerTetheringType.Wifi).Build();
+                    lock(gate){
+                        if(!Live(peer))return (byte)'D';
+                        tethering.StopTethering(req!,MainExecutor!,cb);
+                    }
+                    if(await cb.Done.Task.WaitAsync(TimeSpan.FromMilliseconds(1500),token))
+                        for(int i=0;i<15&&sharing==1;i++)await Task.Delay(100,token);
+                }catch(Exception) when(!token.IsCancellationRequested){}
+            }
+            token.ThrowIfCancellationRequested();
+            // Samsung can restrict direct tethering control. Use a distinct Off-only rule.
+            if(sharing==1&&SendTrigger(peer,true))
+                for(int i=0;i<75&&sharing==1;i++)await Task.Delay(100,token);
+            if(sharing!=0){
+                Report("Cannot confirm hotspot stop. Check Hotspot setup.");
+                return (byte)'N';
+            }
+            lastRequest=-60000;
+            try{Alerts.Cancel(42);Alerts.Cancel(43);}catch(Exception){}
+            Report("Wi-Fi hotspot is off");
+            return (byte)'X';
+        }finally{hotspotGate.Release();}
+    }
     async Task<byte> RequestHotspot(Peer peer,bool automatic,bool restartAway) {
         if(!hotspotGate.Wait(0))return (byte)'R';
         try{return await StartSharing(peer,automatic,restartAway);}

@@ -72,6 +72,11 @@ if ((Get-Completions 'Connect-ADB -AutoT') -contains '-AutoTrim') { throw 'Early
 if ((Get-Completions 'Connect-ADB -StartScrcpy -AutoT') -notcontains '-AutoTrim') { throw 'Missing mirror parameter.' }
 Connect-ADB -StartScrcpy -Rotation 90 -FitHeight -MaxFps 30 -WhatIf
 Connect-Hotspot -WhatIf
+Connect-Hotspot -USB -WhatIf
+Connect-Hotspot -USB -DeviceSerial 'test' -Disconnect -WhatIf
+$invalid = $false
+try { Connect-Hotspot -USB -WiFiOnly -WhatIf } catch [System.Management.Automation.ParameterBindingException] { $invalid = $true }
+if (!$invalid) { throw 'USB and Wi-Fi parameters were accepted together.' }
 Install-ADBPlatformTools -WhatIf
 Install-Scrcpy -WhatIf
 $options=Get-BridgeRecovery

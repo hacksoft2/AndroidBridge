@@ -1,6 +1,6 @@
 # Hacksoft Android Bridge user manual
 
-**Windows 1.7.0 and Android 1.2.0** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/HacksoftBridge/releases)
+**Windows 1.7.1 and Android 1.2.1** · [Project and build instructions](../README.md) · [Release files](https://github.com/hacksoft2/AndroidBridge/releases)
 
 Use your PC to ask your phone to start its mobile hotspot. The request travels over Bluetooth. The phone can receive it while the PC is offline. Android controls whether the hotspot can start automatically.
 
@@ -16,14 +16,14 @@ In the main window or tray menu, select **User manual**. Search for a term such 
 
 ### Verify the downloads
 
-For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/HacksoftBridge/releases). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
+For HacksoftAndroidBridge, use the [PowerShell release](https://github.com/hacksoft2/AndroidBridge/releases). Download `SHA256.txt` and your chosen files from the same release. Open Command Prompt in the download folder. Run the command for each file you downloaded and compare the result with its line in `SHA256.txt`.
 
 ```bat
-certutil -hashfile Hacksoft-Android-Bridge-Setup-1.7.0-x64.exe SHA256
-certutil -hashfile HacksoftBridge-Portable-1.7.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge-PowerShell-1.7.0-x64.zip SHA256
-certutil -hashfile HacksoftAndroidBridge.1.7.0.nupkg SHA256
-certutil -hashfile HacksoftBridge-1.2.0.apk SHA256
+certutil -hashfile Hacksoft-Android-Bridge-Setup-1.7.1-x64.exe SHA256
+certutil -hashfile HacksoftBridge-Portable-1.7.1-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge-PowerShell-1.7.1-x64.zip SHA256
+certutil -hashfile HacksoftAndroidBridge.1.7.1.nupkg SHA256
+certutil -hashfile HacksoftBridge-1.2.1.apk SHA256
 type SHA256.txt
 ```
 
@@ -31,10 +31,10 @@ If a checksum fails, stop and download the files again from the release page. Th
 
 ### Install the apps
 
-1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.7.0 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
+1. Run **Hacksoft Android Bridge Setup**. The local build is `Hacksoft Android Bridge Setup 1.7.1 x64.exe`. GitHub uses hyphens in the download name. Choose who can use Bridge. To update, select the existing scope. Select **Close app** if Bridge is running. This stops live logging and the Bluetooth session. You can cancel before closing to leave the app running.
 2. Keep **Open Hacksoft Android Bridge** selected on the last installer page. On first launch, select **Start with Windows** if you want the app in the tray at sign-in. It starts off by default. Logging and screen mirroring stay off. **Next** saves your choice and opens phone setup. **Save and finish** skips the phone. **Decide later** leaves the choice open for the next normal launch.
 3. Connect an ARM64 phone with Android 16 or later over a USB data cable. Enable **Developer options → USB debugging**. Unlock the phone and approve this computer. If needed, select **ADB setup** and install Platform-Tools. Setup checks again for authorized USB phones. Wireless sessions are excluded.
-4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.2.0 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
+4. Choose the intended phone and select **Install and open on phone**. The wizard checks the active Android user, OS and processor, then installs or updates the bundled 1.2.1 APK for the primary user. Approve any Android prompts and keep the phone connected. A signature conflict or newer installed version stops the update. The wizard never removes the existing app.
 5. On the phone, tap **Allow nearby devices and alerts**. Approve the permissions and complete the separate pairing steps below. Tap **Add bridge tile** in Quick Settings if needed.
 
 ### Windows installation choices
@@ -84,7 +84,7 @@ The main window shows **Connected** and the phone shows **Computer connected** a
 
 ## Automatic hotspot on Samsung Galaxy
 
-Install the Android app first. On the phone, **Help → Hotspot setup** shows the instructions. The Windows app can create the routine. Unlock the phone, authorize ADB and choose **Set up automatic hotspot** on Windows. Select the correct device and leave the screen untouched while the app reads Samsung Modes and Routines. It checks the name, trigger and action. If a possible match needs review, it stops before creating another routine. On a supported Samsung interface it can create the missing routine. After a reset you must reinstall the app, authorize the PC and pair again. If setup cannot recognize the Samsung menus, use the manual steps below.
+Install the Android app first. On the phone, **Help → Hotspot setup** shows the instructions. The Windows app checks the On and Off routines separately and can create missing routines. Run setup again after updating if you have only the On routine. Unlock the phone, authorize ADB and choose **Set up automatic hotspot** on Windows. Select the correct device and leave the screen untouched while the app reads Samsung Modes and Routines. It checks the name, trigger and action. If a possible match needs review, it stops before creating another routine. On a supported Samsung interface it can create the missing routine. After a reset you must reinstall the app, authorize the PC and pair again. If setup cannot recognize the Samsung menus, use the manual steps below.
 
 Samsung Modes and Routines can respond to a notification from Hacksoft Android Bridge. Set up this rule once if your phone offers both the notification filter and the Mobile Hotspot action. The routine acts on a **signed hotspot request**, so you can leave the phone locked during normal use if your device permits it.
 
@@ -93,7 +93,8 @@ Samsung Modes and Routines can respond to a notification from Hacksoft Android B
 3. Open **Apps**. Select **Hacksoft Android Bridge** as the only app. Tap **Done**.
 4. Select **Notification with specific keyword**. Enter `Hotspot request approved` as one phrase, tap **+**, then tap **Done**. Confirm that both the app name and phrase appear under **If**. Do not use **Any notification**. The bridge also sends status messages.
 5. Under **Then**, select **Connections → Mobile Hotspot → On**. Save as **Hacksoft Bridge Hotspot**. Use **On** so repeated requests leave an active hotspot running.
-6. Keep bridge notifications enabled, including the **Automatic hotspot** channel on Android app version 1.2.0. Keep the phone tile on and wait for **Connected** in the main window.
+6. For remote shutoff, repeat steps 1 to 4 in a **separate** routine. Use the keyword `Stop sharing approved` and select **Mobile Hotspot → Off**. Save as **Hacksoft Stop Sharing**. Leave the On routine unchanged.
+7. Keep bridge notifications enabled, including the **Automatic hotspot** channel. Keep the phone tile on and wait for **Connected** in the main window.
 
 When you can briefly interrupt Wi-Fi, turn off the hotspot, lock the phone and select **Turn on mobile hotspot** on the PC. Check the Wi-Fi network on the PC. If necessary, check **Routines → History** on the phone. The original 1.0.0 preview does not wait for Samsung to finish. Version 1.0.1 and later check for a Wi-Fi tethering interface for up to about 11 seconds. A timeout means the app could not verify the result.
 
@@ -106,9 +107,18 @@ To stop automatic activation, disable or delete **Hacksoft Bridge Hotspot** in S
 3. If you are setting up a new PC, use the USB installation wizard or connect one authorized phone and select **Settings → Read from phone → Save**. On supported phones, the app reads the configured hotspot name over ADB. Only the name is retained. Repeat this after renaming the hotspot. If the name is unavailable, Bridge can suggest networks that appeared after the request. Check the suggested name against the phone before connecting.
 4. The first time Windows joins a protected network, select the phone’s network in Windows Wi-Fi and enter its password. Windows stores the Wi-Fi profile. The Bluetooth device name can differ from the Wi-Fi name. On later requests Bridge uses the saved profile, retries the connection and checks for the gateway. The request leaves ADB and mirroring unchanged.
 
-If Android cannot confirm sharing, check the phone or Samsung routine history. Allow at least 10 seconds between phone requests. Check Windows Wi-Fi, location access and the saved profile if discovery fails. Connecting can switch the active PC network and use mobile data. Turn off sharing on the phone when finished.
+If Android cannot confirm sharing, check the phone or Samsung routine history. Allow at least 10 seconds between phone requests. Check Windows Wi-Fi, location access and the saved profile if discovery fails. Connecting can switch the active PC network and use mobile data. Turn off sharing from the tray or the phone when finished.
 
 Windows may show its location indicator while Bridge is in the tray. Bridge checks nearby Wi-Fi networks and the connected profile to update the tray icon. Windows treats those checks as [location access](https://learn.microsoft.com/en-us/windows/win32/nativewifi/wi-fi-access-location-changes). Bridge does not request GPS coordinates. Blocking location access can prevent automatic Wi-Fi detection and connection.
+
+## USB tethering
+
+1. Use a USB data cable. Enable USB debugging and approve this PC. Select **Connect ADB** if the ADB server is not running.
+2. Right-click the tray icon. Choose **USB tethering** for the desired phone, then **Turn on USB tethering**. The submenu appears when ADB detects an authorized USB device. The cable alone does not start sharing.
+3. Finish any confirmation on the phone. Changing the USB function can interrupt file transfers, ADB and scrcpy. Bridge waits for the same phone and checks its USB address against a Windows Ethernet gateway. A gateway does not guarantee Internet access. Windows selects the route. This can use mobile data.
+4. Select **Turn off USB tethering** to request charging mode. The phone's default USB mode stays unchanged. The Wi-Fi hotspot is controlled separately.
+
+If the phone rejects the request, check **USB tethering** in Android settings. On Samsung, open **Connections → Mobile Hotspot and Tethering**. Check the Windows network driver if no gateway appears.
 
 ## Reconnect at sign-in
 
@@ -254,7 +264,11 @@ The main window lists Bluetooth, hotspot, ADB and scrcpy below the Bluetooth con
 
 Hover over the icon to see the Bluetooth phone, Wi-Fi hotspot name and authorized ADB models on separate lines. Long names are shortened to fit. The heading shows when logging is active. **Hotspot detected** means the phone recently confirmed sharing or Windows sees the matching network. **Hotspot connected** means the PC has joined it. Discovery can lag, and a network name alone cannot establish phone identity. ADB status covers authorized physical devices on the local server at port 5037. Monitoring does not start the server. The main window shows the separate Bluetooth connection state.
 
-Click the tray icon to open the window. Right-click for commands. **Turn on mobile hotspot** asks the phone to start sharing. **Connect ADB** runs Auto mode in the background, checking USB, then wireless ADB, then a saved hotspot. The **Request hotspot via bridge** setting controls whether Bridge can ask the phone to start sharing as part of this action. The shortcut leaves screen mirroring off unless it is already running. Use **ADB & screen mirror** to pick a particular phone. If you cannot see it, check the hidden icons under the taskbar arrow. Closing or minimizing the window keeps the app running. **Exit** closes it. When you next open it, the app remembers whether the bridge was enabled.
+Left-click the tray icon to show the main window. Click it again to hide it. Right-click to use commands. Hotspot and ADB commands run in the background and report results through Windows notifications. To finish first-time Wi-Fi setup, open the main window.
+
+**Turn on mobile hotspot** asks the phone to start sharing. When the Android 1.2.1 companion reports sharing is active, the tray shows **Turn off mobile hotspot**. This disconnects **all** users of that hotspot, including wireless ADB over that network. Bluetooth stays on. Automatic hotspot recovery pauses until sharing starts again. If Android blocks a direct stop, set up the separate Samsung Off routine. An older companion supports only the On command.
+
+**Connect ADB** runs Auto mode in the background, checking USB, then wireless ADB, then a saved hotspot. The **Request hotspot via bridge** setting controls whether Bridge can ask the phone to start sharing as part of this action. The shortcut leaves screen mirroring off unless it is already running. Use **ADB & screen mirror** to pick a particular phone. If you cannot see it, check the hidden icons under the taskbar arrow. Closing or minimizing the window keeps the app running. **Exit** closes it. When you next open it, the app remembers whether the bridge was enabled.
 
 Turning off either bridge stops communication. Bluetooth and the mobile hotspot keep their current settings.
 
@@ -280,7 +294,7 @@ On first use, the app renames the previous `HKCU\Software\Hacksoft\Bridge` key, 
 
 The renamed module keeps the same commands and settings. Use the optional PowerShell ZIP for command-line access. Extract the ZIP and run `Import-Module .\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1` from the extracted folder in Windows x64 PowerShell 7.2 or later. For installed modules, run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh help. Try `Get-ADBDevice`, `Connect-ADB`, or `Connect-ADB -StartScrcpy -FitHeight -AutoTrim`. All 17 commands work without installing the Windows app. The module includes its own native DLL. When both are installed, use the same Windows account and privilege level. They share tool paths, phone approval, the ADB server and mirror sessions. Run `Get-ADBTools` to check for missing tools. Use `Install-ADBPlatformTools` and `Install-Scrcpy` as needed. Run `Get-BridgePhone` and use `Register-BridgePhone` for first-time Bluetooth pairing without the Windows app. `Connect-Hotspot` uses the running app’s Bluetooth link or opens its own when the app is closed.
 
-Use `Get-ADBMirror` to see the phone, process ID and recording status. Bridge 1.6 and the module share one mirror per phone on the same desktop. Starting again keeps the original options. Stop it first to change settings or start recording. For multiple mirrors, specify `-DeviceSerial` or a unique `-DeviceModel` with `Stop-ADBMirror` or `Update-ADBCrop`. Bridge leaves manually launched scrcpy windows alone. When Android hides its hardware serial, use the same ADB endpoint in both interfaces. See the [module manual](https://github.com/hacksoft2/HacksoftBridge/blob/main/PowerShell/HacksoftAndroidBridge/README.md).
+Use `Get-ADBMirror` to see the phone, process ID and recording status. Bridge 1.6 and the module share one mirror per phone on the same desktop. Starting again keeps the original options. Stop it first to change settings or start recording. For multiple mirrors, specify `-DeviceSerial` or a unique `-DeviceModel` with `Stop-ADBMirror` or `Update-ADBCrop`. Bridge leaves manually launched scrcpy windows alone. When Android hides its hardware serial, use the same ADB endpoint in both interfaces. See the [module manual](https://github.com/hacksoft2/AndroidBridge/blob/main/PowerShell/HacksoftAndroidBridge/README.md).
 
 ## Troubleshooting
 

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-namespace Hacksoft.AndroidBridge.V170
+namespace Hacksoft.AndroidBridge.V171
 {
-    public enum Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone, Recovery, SetRecovery }
+    public enum Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone, Recovery, SetRecovery, UsbOn, UsbOff }
 
     [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
     public class Options

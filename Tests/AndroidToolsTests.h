@@ -156,7 +156,52 @@ void connectionTests(){
     result=mirror::awaitNetwork(false,cancel,[]{return false;},gateway,[&]{++requests;},[&]{cancel=true;});
     check(result.empty()&&requests==1);
 }
+void usbTetherTests(){
+    using namespace usbTether;
+    const wstring wifi=L"192.0.2.1:5555 device model:Galaxy transport_id:1\nB unauthorized transport_id:3\n";
+    const wstring wire=L"A device model:Galaxy transport_id:4\n";
+    auto found=candidates(wifi+wire);
+    check(found.size()==1&&found.front().serial==L"A"&&candidates(wifi).empty());
+    check(networking(L"rndis,adb")&&networking(L"ncm")&&!networking(L"mtp"));
+    check(phoneAddress(L"1: wlan0 inet 192.0.2.1/24\n2: rndis0 inet 192.0.2.2/24")==L"192.0.2.2");
+    check(phoneAddress(L"1: wlan0 inet 192.0.2.1/24").empty());
+    auto reject=[](auto task){try{task();}catch(const setup::Stop&){return;}check(false);};
+    reject([&]{selectTarget(candidates(wifi),L"");});
+    reject([&]{selectTarget(found,L"B");});
+    reject([&]{selectTarget(candidates(wire+L"B device model:Galaxy transport_id:2\n"),L"");});
+    auto menu=trayMenu(false,found);
+    int hits=0;
+    for(int i=0;i<GetMenuItemCount(menu);i++)if(auto sub=GetSubMenu(menu,i)){
+        check(GetMenuItemID(sub,0)==usbFirst&&GetMenuItemID(sub,1)==usbFirst+1);++hits;
+    }
+    check(hits==1);DestroyMenu(menu);
+    for(bool on:{true,false}){
+        int writes=0;
+        auto mock=[&](const wstring& args)->wstring{
+            if(args==L"devices -l")return wifi+(writes?L"A device model:Galaxy transport_id:7\n":wire);
+            if(args==L"-t 4 get-devpath")return L"usb:1";
+            if(args==L"-t 4 shell svc usb getFunctions")return on?L"mtp":L"rndis";
+            if(args==(on?L"-t 4 shell svc usb setFunctions rndis":L"-t 4 shell svc usb setFunctions")){
+                ++writes;return L"transport closed";
+            }
+            if(args==L"-t 7 shell ip -o -4 addr show")return L"2: usb0 inet 192.0.2.2/24";
+            if(args==L"-t 7 shell getprop sys.usb.state")return L"adb";
+            check(false);return {};
+        };
+        auto gateway=[](const wstring& address){return address==L"192.0.2.2";};
+        auto result=change(found.front(),on,mock,gateway,[]{});
+        check(result.target.id==L"7"&&result.gateway.empty()!=on&&writes==1);
+        reject([&]{change(found.front(),on,mock,gateway,[]{});}); // stale tray selection
+        check(writes==1);
+        if(on){
+            writes=0;
+            reject([&]{change(found.front(),on,mock,[](const wstring&){return false;},[]{});});
+            check(writes==1);
+        }
+    }
+}
 void trayAndThemeTests(){
+    usbTetherTests();
     auto luminance=[](COLORREF color){
         auto linear=[](int value){
             double x=value/255.0;
@@ -171,14 +216,24 @@ void trayAndThemeTests(){
             check((std::max(fg,bg)+0.05)/(std::min(fg,bg)+0.05)>=4.5);
         }
     }
-    for(bool blocked:{false,true}){
+    array<BYTE,34> report{};
+    memcpy(report.data()+1,"HBS2RATEAUTO",12);
+    check(reportedSharing(report)==Sharing::Unknown);
+    memcpy(report.data()+13,"OFF0",4);
+    check(reportedSharing(report)==Sharing::Disabled);
+    report[16]='1';check(reportedSharing(report)==Sharing::Enabled);
+    for(auto sharing:{Sharing::Enabled,Sharing::Disabled,Sharing::Unknown})for(bool blocked:{false,true}){
+        phoneSharing=sharing;
+        bool stop=sharing==Sharing::Enabled;
+        UINT action=stop?TRAY_STOP_HOTSPOT:TRAY_START_HOTSPOT;
         auto m=trayMenu(blocked);
         int i=0;
-        while(i<GetMenuItemCount(m)&&GetMenuItemID(m,i)!=HOTSPOT)++i;
+        while(i<GetMenuItemCount(m)&&GetMenuItemID(m,i)!=action)++i;
         check(GetMenuItemID(m,i+1)==TRAY_ADB);
         wchar_t item[64]{};
-        GetMenuStringW(m,HOTSPOT,item,_countof(item),MF_BYCOMMAND);
-        check(wstring(item)==L"Turn on mobile hotspot");
+        GetMenuStringW(m,action,item,_countof(item),MF_BYCOMMAND);
+        check(wstring(item)==(stop?L"Turn off mobile hotspot":L"Turn on mobile hotspot"));
+        check(GetMenuState(m,stop?TRAY_START_HOTSPOT:TRAY_STOP_HOTSPOT,MF_BYCOMMAND)==UINT(-1));
         GetMenuStringW(m,TRAY_ADB,item,_countof(item),MF_BYCOMMAND);
         check(wstring(item)==L"Connect ADB");
         check(((GetMenuState(m,TRAY_ADB,MF_BYCOMMAND)&MF_GRAYED)!=0)==blocked);
@@ -488,6 +543,15 @@ void automationTests(){
     pages=good;routine.create();
     check(pages.empty()&&saves==1);
     check(routine.inspect()==Outcome::Possible&&saves==1);
+    routine.rule=stopRule;
+    check(!parseScreen(detail).correctRule(stopRule));
+    auto off=xml({{"","Notification received"},{"bubble_text","Apps: Hacksoft Android Bridge&#10;Notifications: “Stop sharing approved”"},
+        {"","Mobile Hotspot"},{"","Off"},{"save_button","Save"},{"routine_detail_name","Hacksoft Stop Sharing"},{"","Navigate up"}});
+    check(!parseScreen(off).correctRule(startRule));
+    routine.page=parseScreen(xml({{"routine_main_item_title","Hacksoft Stop Sharing"}}));
+    routine.page.nodes.front().automatic=true;
+    pages={off,home};
+    check(routine.inspect()==Outcome::Already&&pages.empty()&&saves==1);
 
     check(matchesGroup(false,0)&&!matchesGroup(true,0)&&matchesGroup(true,1)&&!matchesGroup(false,1));
     check(matchesGroup(true,2)&&matchesGroup(false,2)&&matchesFilter(L"org.example.app",L"EXAMPLE"));

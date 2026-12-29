@@ -48,7 +48,9 @@ static bool hotspotActive=false,joinedWifi=false,joiningHotspot=false;
 static std::atomic<bool> adbActive{false},cancelJoin{false};
 constexpr int connectivityIndex(bool hotspot,bool adb){return (hotspot?1:0)|(adb?2:0);}
 constexpr COLORREF networkColors[]={RGB(106,119,135),RGB(24,131,236),RGB(163,92,238),RGB(0,172,104)};
-namespace connectivity { void cancel(); bool canConnectAdb(); bool adbBusy(); }
+struct UsbTarget {wstring id,serial,model;};
+static vector<UsbTarget> trayUsb;
+namespace connectivity { void cancel(); bool canConnectAdb(); bool adbBusy(); void tether(UsbTarget,bool); }
 static HFONT heading,fontCode;
 static HBRUSH background;
 static bool dark, trayLaunch=false, runSetup=false;
@@ -56,7 +58,15 @@ static State state=Off;
 static UINT generation=0;
 static std::atomic<UINT> revision{0};
 static std::atomic<bool> running{true};
-// H is explicit, R respects shutdown, T permits an out-of-range timeout.
+// Use the trusted phone's report. A nearby network with the same name is not proof.
+constexpr UINT SharingReport=WM_APP+82;
+enum class Sharing:LPARAM {Unknown,Disabled,Enabled};
+static Sharing phoneSharing=Sharing::Unknown;
+Sharing reportedSharing(const array<BYTE,34>& hello){
+    if(memcmp(hello.data()+1,"HBS2RATEAUTOOFF",15))return Sharing::Unknown;
+    return hello[16]=='1'?Sharing::Enabled:hello[16]=='0'?Sharing::Disabled:Sharing::Unknown;
+}
+// H starts sharing, X stops it, R respects shutdown, T permits an out-of-range timeout.
 static std::atomic<BYTE> sendHotspot{0};
 static ULONGLONG phone=0;
 static wstring computerCode;
@@ -222,6 +232,7 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                 link.Open(address);
                 std::string marker;
                 StatusFrame lastStatus{};
+                Sharing lastSharing=Sharing::Unknown;
                 while(link.current()){
                     array<BYTE,34> hello{};
                     link.read(hello.data(),33);
@@ -233,7 +244,12 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         const bool reports=trusted&&!memcmp(hello.data()+1,"HBS2",4);
                         const bool files=trusted&&!memcmp(hello.data()+1,"HBS2RATEFILE",12);
                         if(trusted&&!files){
-                            auto end=GetTickCount64()+10000;
+                            auto sharing=reportedSharing(hello);
+                            if(sharing!=lastSharing){
+                                lastSharing=sharing;
+                                PostMessage(window,SharingReport,rev,(LPARAM)sharing);
+                            }
+                            auto end=GetTickCount64()+(sharing==Sharing::Unknown?10000:2000);
                             while(GetTickCount64()<end && !sendHotspot){
                                 if(reports&&statusChannel.read(marker)!=lastStatus)break;
                                 if(link.ready(false,100))throw std::runtime_error("Link closed");
@@ -243,7 +259,9 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         else if(trusted&&sendHotspot.load()){
                             auto cmd=sendHotspot.exchange(0);
                             if(!cmd)hello[33]='C';
-                            else if(cmd!='H'&&memcmp(hello.data()+1,"HBS2RATEAUTO",12)){
+                            else if(cmd=='X'&&reportedSharing(hello)!=Sharing::Enabled){
+                                PostMessage(window,Result,rev,'N');hello[33]='C';
+                            }else if(cmd!='H'&&memcmp(hello.data()+1,"HBS2RATEAUTO",12)){
                                 // An older companion cannot distinguish a manual stop.
                                 PostMessage(window,Result,rev,'U');hello[33]='C';
                             }else hello[33]=cmd;
@@ -272,6 +290,9 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         PostMessage(window,Changed,rev,Online);
                     } else if(hello[33]=='F'){
                         check(reply=='O');incoming::receive(link);
+                    } else if(hello[33]=='X'){
+                        check(reply=='X'||reply=='N'||reply=='R');
+                        PostMessage(window,Result,rev,reply);
                     } else if(hello[33]=='H'||hello[33]=='R'||hello[33]=='T'){
                         check(reply=='O'||reply=='M'||reply=='R'||reply=='S');
                         PostMessage(window,Result,rev,reply);
@@ -445,6 +466,7 @@ void button(int id,bool on){EnableWindow(GetDlgItem(window,id),on);}
 #include "Notifications.h"
 void apply(State next){
     state=next;
+    if(next!=Online)phoneSharing=Sharing::Unknown;
     notices::Links connected;
     if(next==Online)connected.emplace(std::to_wstring(phone),bluetoothLabel());
     notices::changes.observe(notices::Bluetooth,connected,GetTickCount64());
@@ -491,7 +513,8 @@ void start(ULONGLONG addr,bool pairing){
         L"Turn on the Hacksoft Android Bridge tile on your phone. The PC will reconnect automatically.");
     std::thread(worker,generation,addr,pairing).detach();
 }
-HMENU trayMenu(bool blocked){
+constexpr UINT usbFirst=5000;
+HMENU trayMenu(bool blocked,const vector<UsbTarget>& devicesUsb={}){
     HMENU m=CreatePopupMenu();
     AppendMenu(m,MF_STRING,HEAD,L"Open Hacksoft Android Bridge");
     AppendMenu(m,MF_STRING,SCREEN_TOOLS,L"ADB && screen mirror");
@@ -504,24 +527,41 @@ HMENU trayMenu(bool blocked){
     AppendMenu(m,MF_STRING,SETTINGS_TOOLS,L"Settings…");
     AppendMenu(m,MF_STRING,MANUAL_OPEN,L"User manual");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
-    AppendMenu(m,MF_STRING|(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),HOTSPOT,L"Turn on mobile hotspot");
+    // Separate IDs preserve the user's choice if state changes while the menu is open.
+    bool stop=phoneSharing==Sharing::Enabled;
+    AppendMenu(m,MF_STRING|(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(window,HOTSPOT))?0:MF_GRAYED),
+        stop?TRAY_STOP_HOTSPOT:TRAY_START_HOTSPOT,stop?L"Turn off mobile hotspot":L"Turn on mobile hotspot");
     AppendMenu(m,MF_STRING|(connectivity::canConnectAdb()?0:MF_GRAYED),TRAY_ADB,
                connectivity::adbBusy()?L"Connecting ADB…":L"Connect ADB");
+    for(size_t i=0;i<devicesUsb.size()&&i<64;i++){
+        const auto& usb=devicesUsb[i];
+        auto label=L"USB tethering · "+usb.model;
+        if(devicesUsb.size()>1)label+=L" · "+usb.serial;
+        std::replace(label.begin(),label.end(),L'&',L'_');
+        auto actions=CreatePopupMenu();
+        AppendMenu(actions,MF_STRING,usbFirst+2*i,L"Turn on USB tethering");
+        AppendMenu(actions,MF_STRING,usbFirst+2*i+1,L"Turn off USB tethering");
+        AppendMenu(m,MF_POPUP|(!blocked&&connectivity::canConnectAdb()?0:MF_GRAYED),(UINT_PTR)actions,label.c_str());
+    }
     AppendMenu(m,MF_STRING|(state==Pairing?MF_GRAYED:0),SETUP_AUTO,L"Set up automatic hotspot");
     AppendMenu(m,MF_STRING|(phone||active?0:MF_GRAYED),POWER,active?L"Turn off bridge":L"Turn on bridge");
     AppendMenu(m,MF_SEPARATOR,0,nullptr);
     AppendMenu(m,MF_STRING,QUITAPP,L"Exit");
-    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,MANUAL_OPEN,HOTSPOT,TRAY_ADB,SETUP_AUTO,POWER,QUITAPP})
+    if(blocked)for(auto id:{HEAD,SCREEN_TOOLS,PACKAGE_TOOLS,DEV_TOOLS,SETUP_TOOLS,SETTINGS_TOOLS,MANUAL_OPEN,TRAY_START_HOTSPOT,TRAY_STOP_HOTSPOT,TRAY_ADB,SETUP_AUTO,POWER,QUITAPP})
         EnableMenuItem(m,id,MF_BYCOMMAND|MF_GRAYED);
     return m;
 }
 void menu(){
     const bool blocked=!IsWindowEnabled(window);
     POINT pt;GetCursorPos(&pt);SetForegroundWindow(blocked?GetLastActivePopup(window):window);
-    HMENU m=trayMenu(blocked);
-    auto cmd=TrackPopupMenu(m,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
+    auto usb=trayUsb; // Freeze the menu targets while Windows dispatches timer events.
+    HMENU m=trayMenu(blocked,usb);
+    UINT cmd=TrackPopupMenu(m,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,window,nullptr);
     DestroyMenu(m);
-    if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
+    if(cmd>=usbFirst&&cmd<usbFirst+2*usb.size()){
+        if(IsWindowEnabled(window)&&connectivity::canConnectAdb())
+            connectivity::tether(usb[(cmd-usbFirst)/2],(cmd-usbFirst)%2==0);
+    }else if(cmd)SendMessage(window,WM_COMMAND,cmd,0);
 }
 DWORD themePreference(){
     auto pref=get<DWORD>(L"Theme",RRF_RT_REG_DWORD,0);
@@ -546,7 +586,8 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 HWND bridgeWindow(){
-    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.7.0");
+    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.7.1");
+    if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.7.0");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.1");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.0");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.5.0");
@@ -555,6 +596,7 @@ HWND bridgeWindow(){
 #include "Recovery.h"
 #include "Standalone.h"
 #include "Mirror.h"
+#include "UsbTether.h"
 #include "Startup.h"
 #include "Connectivity.h"
 #include "ToolsUi.h"
@@ -633,9 +675,12 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             detail(L"Waiting for a Bluetooth connection. Check the phone tile and keep Bluetooth on. Retrying every 10 seconds.");
         }
         return TRUE;
+    case SharingReport:
+        if(w==generation&&state==Online)phoneSharing=(Sharing)l;
+        return TRUE;
     case Result:
         if(w!=generation)return TRUE;
-        if(l=='O'||l=='M'||l=='R'||l=='S'||l=='U'){
+        if(l=='O'||l=='M'||l=='R'||l=='S'||l=='U'||l=='X'||l=='N'){
             connectivity::reply(l);
         }else{
             reset();apply(Off);
@@ -691,9 +736,14 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             else if(phone){save(L"On",DWORD(1));start(phone,false);}
             break;
         case TRAY_ADB:connectivity::connectAdb();break;
+        case TRAY_STOP_HOTSPOT:
+            if(state==Online&&phoneSharing==Sharing::Enabled&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(h,HOTSPOT)))
+                connectivity::stopSharing();
+            break;
+        case TRAY_START_HOTSPOT:
         case HOTSPOT:
             if(state==Online&&!connectivity::adbBusy()&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))){
-                connectivity::begin();
+                connectivity::begin(startup::Restore::None,LOWORD(w)==TRAY_START_HOTSPOT);
             }break;
         case HIDEAPP:case IDCANCEL:ShowWindow(h,SW_HIDE);break;
         case QUITAPP:KillTimer(h,connectivity::tickId);logcat::shutdown();running=false;reset();Shell_NotifyIcon(NIM_DELETE,&tray);DestroyWindow(h);PostQuitMessage(0);break;
@@ -703,7 +753,10 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
     case Tray:
         if(!IsWindowEnabled(h)&&l!=WM_RBUTTONUP){SetForegroundWindow(GetLastActivePopup(h));return TRUE;}
         if(l==NIN_BALLOONUSERCLICK&&incoming::available())incoming::accept();
-        if(l==WM_LBUTTONUP)show();
+        if(l==WM_LBUTTONUP){
+            if(IsWindowVisible(h)&&!IsIconic(h))ShowWindow(h,SW_HIDE);
+            else show();
+        }
         if(l==WM_RBUTTONUP)menu();
         return TRUE;
     case WM_SIZE:if(w==SIZE_MINIMIZED)ShowWindow(h,SW_HIDE);break;

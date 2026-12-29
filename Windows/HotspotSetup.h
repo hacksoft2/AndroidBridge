@@ -14,8 +14,13 @@ namespace setup {
 using std::string;
 using Microsoft::WRL::ComPtr;
 constexpr wchar_t packageName[]=L"com.samsung.android.app.routines";
-constexpr wchar_t trigger[]=L"Hotspot request approved";
-constexpr wchar_t ruleName[]=L"Hacksoft Bridge Hotspot";
+struct Rule {
+    const wchar_t* name;
+    const wchar_t* phrase;
+    bool stop;
+};
+constexpr Rule startRule{L"Hacksoft Bridge Hotspot",L"Hotspot request approved",false};
+constexpr Rule stopRule{L"Hacksoft Stop Sharing",L"Stop sharing approved",true};
 struct Stop {wstring why;};
 void require(bool condition,const wstring& reason){if(!condition)throw Stop{reason};}
 wstring tidy(wstring s){
@@ -179,17 +184,19 @@ struct Screen {
             L"Samsung did not show one available control for “"+what+L"”. Keep the phone unlocked in portrait orientation with English menus. Check the screen before retrying.");
         return found;
     }
-    bool named()const{
+    bool named(const Rule& rule=startRule)const{
         for(auto& n:nodes)if((n.id==L"routine_main_item_title"||n.id==L"routine_main_item_card_view"||n.id==L"routine_detail_name")&&
-            (same(n.text,ruleName)||same(n.description,ruleName)))return true;
+            (same(n.text,rule.name)||same(n.description,rule.name)))return true;
         return false;
     }
-    bool correctRule()const{
+    bool correctRule(const Rule& rule=startRule)const{
+        auto filter=wstring(L"\nNotifications: “")+rule.phrase+L"”";
         bool filters=false;
         for(auto& n:nodes)
-            if(same(n.text,L"Apps: Hacksoft Android Bridge\nNotifications: “Hotspot request approved”")||
-               same(n.text,L"Apps: Hacksoft Bridge\nNotifications: “Hotspot request approved”"))filters=true;
-        return filters&&has(L"Notification received")&&has(L"Mobile Hotspot")&&has(L"On")&&!has(L"Off");
+            if(same(n.text,L"Apps: Hacksoft Android Bridge"+filter)||
+               same(n.text,L"Apps: Hacksoft Bridge"+filter))filters=true;
+        return filters&&has(L"Notification received")&&has(L"Mobile Hotspot")&&
+            has(rule.stop?L"Off":L"On")&&!has(rule.stop?L"On":L"Off");
     }
 };
 wstring attr(IXmlReader* r,const wchar_t* name){
@@ -238,6 +245,7 @@ struct Routine {
     std::function<void(const wstring&)> progress;
     std::function<void(unsigned)> pause;
     Screen page;
+    Rule rule=startRule;
     wstring shell(const wstring& s){return tidy(wide(adb(L"shell "+s)));}
     void focused(){
         auto focus=shell(L"dumpsys window | grep mCurrentFocus");
@@ -346,16 +354,16 @@ struct Routine {
     Outcome inspect(){
         // Only open a known automatic rule. A manual routine could run on tap.
         for(const auto& item:page.nodes){
-            if(item.id==L"routine_main_item_title"&&same(item.text,ruleName)&&item.automatic&&item.enabled&&item.x>=0){
+            if(item.id==L"routine_main_item_title"&&same(item.text,rule.name)&&item.automatic&&item.enabled&&item.x>=0){
                 tap(item);see(L"routine_detail_name");
-                bool ok=page.correctRule()&&page.named();
+                bool ok=page.correctRule(rule)&&page.named(rule);
                 choose(L"Navigate up",L"menu_add_routine");
                 return ok?Outcome::Already:Outcome::Conflict;
             }
         }
-        if(page.named())return Outcome::Possible;
-        if(searchRoutines(ruleName)||searchRoutines(trigger))return Outcome::Possible;
-        require(!page.named(),L"A matching routine appeared. Setup stopped to avoid a duplicate.");
+        if(page.named(rule))return Outcome::Possible;
+        if(searchRoutines(rule.name)||searchRoutines(rule.phrase))return Outcome::Possible;
+        require(!page.named(rule),L"A matching routine appeared. Setup stopped to avoid a duplicate.");
         return Outcome::Created; // both searches confirmed absence, ready to create
     }
     void editorSearch(const wstring& query,const wstring& item){
@@ -380,46 +388,47 @@ struct Routine {
         require(page.field(L"app_selected_text",appName),L"App filter did not match. Nothing was saved.");
         progress(L"Restricting the trigger to signed hotspot requests from Hacksoft Android Bridge.");
         choose(L"specific_keywords",L"keyword_edit_text");
-        input(L"text Hotspot%srequest%sapproved");see(L"keyword_edit_text");
-        require(page.field(L"keyword_edit_text",trigger),L"Keyword entry failed. Nothing was saved.");
+        input(rule.stop?L"text Stop%ssharing%sapproved":L"text Hotspot%srequest%sapproved");see(L"keyword_edit_text");
+        require(page.field(L"keyword_edit_text",rule.phrase),L"Keyword entry failed. Nothing was saved.");
         choose(L"add_delete_keyword_icon",L"done_button");
         choose(L"done_button",L"app_selected_text");
-        require(page.field(L"app_selected_text",appName)&&page.field(L"name",trigger),L"Could not confirm both notification filters. Nothing was saved.");
+        require(page.field(L"app_selected_text",appName)&&page.field(L"name",rule.phrase),L"Could not confirm both notification filters. Nothing was saved.");
         choose(L"done_button",L"Add what this routine will do");
-        progress(L"Setting Mobile Hotspot to On. Setup will check both filters and the action before saving.");
+        progress(rule.stop?L"Setting Mobile Hotspot to Off. Checking the filters and action.":L"Setting Mobile Hotspot to On. Setup will check both filters and the action before saving.");
         choose(L"Add what this routine will do",L"action_search");
         editorSearch(L"Hotspot",L"Mobile Hotspot");
         require(page.has(L"Mobile Hotspot")&&page.has(L"toggle_off")&&page.has(L"toggle_on"),L"The mobile hotspot action is unavailable. Nothing was saved.");
-        choose(L"toggle_on",L"button1");
+        choose(rule.stop?L"toggle_off":L"toggle_on",L"button1");
         choose(L"button1",L"save_button");
-        require(page.correctRule(),L"The app, keyword or Mobile Hotspot action did not match. Nothing was saved.");
+        require(page.correctRule(rule),L"The app, keyword or Mobile Hotspot action did not match. Nothing was saved.");
         choose(L"save_button",L"edit_routine_name");
         press(L"edit_routine_name");input(L"keycombination 113 29");
-        input(L"text Hacksoft%sBridge%sHotspot");see(L"edit_routine_name");
-        require(page.field(L"edit_routine_name",ruleName),L"Could not verify the routine name. Check the phone before retrying.");
+        input(rule.stop?L"text Hacksoft%sStop%sSharing":L"text Hacksoft%sBridge%sHotspot");see(L"edit_routine_name");
+        require(page.field(L"edit_routine_name",rule.name),L"Could not verify the routine name. Check the phone before retrying.");
         progress(L"Saving the routine once and checking the result.");
         press(L"Done");
         see(L"menu_add_routine");
-        if(!page.named()){
-            require(searchRoutines(ruleName)&&page.named(),L"Samsung did not confirm the saved name. Check Routines before retrying.");
+        if(!page.named(rule)){
+            require(searchRoutines(rule.name)&&page.named(rule),L"Samsung did not confirm the saved name. Check Routines before retrying.");
         }
     }
     wstring run(){
         prepare();
-        progress(L"Checking the selected phone for an existing Hacksoft Android Bridge routine.");
-        home();
-        auto match=inspect();
-        if(match==Outcome::Conflict)return L"A routine named Hacksoft Bridge Hotspot exists. Its filters or action could not be verified. Review it on the phone. No duplicate was created.";
-        if(match==Outcome::Possible)return L"Samsung found a matching name or approval phrase. Review the existing routine on the phone. No duplicate was created.";
         bool ready=permission();
         access();
-        if(match==Outcome::Already)return L"Already set up. The Hacksoft Android Bridge app filter, approval phrase and Mobile Hotspot → On action match. No duplicate was created.";
-        if(!ready||shell(L"dumpsys window | grep mCurrentFocus").find(packageName)==wstring::npos){
+        if(!ready)pause(650);
+        wstring result;
+        for(auto action:{startRule,stopRule}){
+            rule=action;
+            progress(wstring(L"Checking Samsung routine: ")+rule.name);
             home();
-            if(inspect()!=Outcome::Created)return L"A matching rule already exists. No duplicate was created.";
+            auto match=inspect();
+            if(match==Outcome::Conflict||match==Outcome::Possible)
+                return result+L"Review the existing match for "+rule.name+L" on the phone. No duplicate was created.";
+            if(match==Outcome::Created)create();
+            result+=wstring(rule.name)+(match==Outcome::Created?L" created. ":L" verified. ");
         }
-        create();
-        return L"Created Hacksoft Bridge Hotspot. Keep the phone tile and notifications enabled. Pair the PC and phone if needed, then select Turn on mobile hotspot.";
+        return result+L"Keep the bridge tile and notifications enabled.";
     }
 };
 

@@ -6,24 +6,27 @@
 
 Keep the phone powered on, Bluetooth enabled and the Android Bridge tile active. Compatible Galaxy phones use a [Samsung routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) for hands-free activation. Other phones may require confirmation.
 
-[Download version 1.7.0](https://github.com/hacksoft2/HacksoftBridge/releases/tag/v1.7.0) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
+[Download version 1.7.1](https://github.com/hacksoft2/AndroidBridge/releases/tag/v1.7.1) · [Build from source](#build-from-source) · [User manual](docs/MANUAL.md) · [Troubleshooting](docs/MANUAL.md#troubleshooting)
 
 ## Install a prebuilt package
 
 | Download | Use |
 | --- | --- |
-| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/Hacksoft-Android-Bridge-Setup-1.7.0-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
-| [Portable Windows ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/HacksoftBridge-Portable-1.7.0-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
-| [PowerShell module ZIP](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/HacksoftAndroidBridge-PowerShell-1.7.0-x64.zip) | Use [17 PowerShell commands](PowerShell/HacksoftAndroidBridge/README.md) with the same native DLL. |
-| [Android APK 1.2.0](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/HacksoftBridge-1.2.0.apk) | Install the companion directly on your phone. |
+| [Hacksoft Android Bridge Setup](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/Hacksoft-Android-Bridge-Setup-1.7.1-x64.exe) | Install for all users or just your account. Includes the Android app and a USB setup wizard. |
+| [Portable Windows ZIP](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/HacksoftBridge-Portable-1.7.1-x64.zip) | Extract the entire folder. Keep the EXE and DLL together. |
+| [PowerShell module ZIP](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/HacksoftAndroidBridge-PowerShell-1.7.1-x64.zip) | Use [17 PowerShell commands](PowerShell/HacksoftAndroidBridge/README.md) with the same native DLL. |
+| [PowerShell package](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/HacksoftAndroidBridge.1.7.1.nupkg) | Add the module to a local PowerShell repository. |
+| [Android APK 1.2.1](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/HacksoftBridge-1.2.1.apk) | Install the companion directly on your phone. |
 
-Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/SHA256.txt).
+Use Windows 11 x64 and an ARM64 phone with Android 16 or later. Both devices need Bluetooth Classic. The Windows files are unsigned. The APK uses a test signing key. [Verify the downloads](docs/MANUAL.md#verify-the-downloads) with [SHA256.txt](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/SHA256.txt).
 
 1. Run the installer. Choose **All users on this PC** or **Only my Windows account**. Keep the suggested folder or use **Browse** to select another one. Windows asks for administrator approval for all users. If you decline, confirm the local installation or cancel. Each account has separate settings and pairing. If Bridge is already running, choose **Close app**. Select **Next** in Bridge to install the Android app over authorized USB, or install the APK on the phone yourself.
 2. Pair the devices in Bluetooth settings. Open Bridge on both devices. Allow **Nearby devices** and notifications on the phone.
 3. On the phone, tap **Pair a computer** and choose the PC. Within 90 seconds, select the phone in Windows and click **Pair**. Approve only if the codes match.
 4. On a compatible Galaxy phone, [set up the Samsung routine](docs/MANUAL.md#automatic-hotspot-on-samsung-galaxy) for unattended hotspot activation. Other phones may need a tap to enable sharing.
 5. Select **Turn on mobile hotspot** in the Windows tray menu. Enter the hotspot password in Windows Wi-Fi the first time. Under **Settings**, select the saved Wi-Fi profile or use **Read from phone** with one authorized phone.
+
+Connect an authorized USB phone and use **USB tethering** in the Windows tray or run `Connect-Hotspot -USB`. Use `Connect-Hotspot -USB -Disconnect` to stop. See [USB tethering](docs/MANUAL.md#usb-tethering).
 
 For automatic connection after a restart, select **Settings → Start with Windows**, then enable hotspot and Wi-Fi reconnection. You can also enable **Reconnect ADB at sign-in**. Both options start off. See [Reconnect at sign-in](docs/MANUAL.md#reconnect-at-sign-in) for prerequisites and limits.
 
@@ -53,6 +56,8 @@ All 17 commands work without installing the Windows app. The module includes its
 
 ## Windows tools
 
+Click the tray icon to show or hide the window. Right-click to start or stop the hotspot and see results in Windows notifications. To enable remote shutoff on Samsung, update the phone app and run **Set up automatic hotspot** again. It checks the existing On routine and adds a separate Off routine if needed. Turning off the hotspot disconnects all devices using it.
+
 Right-click the tray icon and choose **Connect ADB** to connect in Auto mode without starting scrcpy. To choose a specific phone, open **ADB & screen mirror**.
 
 Use **ADB setup** to install [Google Platform-Tools](https://developer.android.com/tools/releases/platform-tools#downloads) or use an existing Android SDK. Bridge can pair wireless ADB, manage packages, transfer files, take screenshots and stream Android logs. In the setup wizard or **Settings**, select **Install scrcpy 5.2** for a [verified download](https://github.com/Genymobile/scrcpy/releases/tag/v5.2), or use **Browse** to select an existing scrcpy.exe. The text box shows the path for mirroring, recording and **Movie viewing**. Bluetooth requests work without ADB or scrcpy. See [Windows tools](docs/MANUAL.md#windows-tools).
@@ -62,8 +67,8 @@ Use **ADB setup** to install [Google Platform-Tools](https://developer.android.c
 Use Command Prompt on Windows x64. Run the commands from the repository root. For the portable Windows app alone, follow **Windows app**. For the complete installer, install the Windows prerequisites, build the Android APK, then follow **Build the Windows installer**. That step also compiles the Windows app.
 
 ```bat
-git clone https://github.com/hacksoft2/HacksoftBridge.git
-cd HacksoftBridge
+git clone https://github.com/hacksoft2/AndroidBridge.git
+cd AndroidBridge
 ```
 
 ### Windows app
@@ -118,7 +123,7 @@ set "HB_PHONE_APK=%CD%\artifacts\publish\Hacksoft.Bridge\release_android-arm64\c
 Windows\build.cmd installer
 ```
 
-Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.2.0 APK from the Android build. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.7.0 x64.exe`. The installer requires a signed 1.2.0 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
+Use absolute paths. For a Windows-only rebuild, you can also set `HB_PHONE_APK` to the absolute path of the signed 1.2.1 APK from the Android build. The build verifies the APK signature, package ID and version, then embeds the signed APK in the Windows executable. It writes `Binaries\Hacksoft Android Bridge Setup 1.7.1 x64.exe`. The installer requires a signed 1.2.1 APK. The regular Windows build can run without one, with USB app installation unavailable. Keep the signing identity consistent when you distribute phone updates. Windows binaries from this build have no publisher signature.
 
 ### Build the optional PowerShell module
 
@@ -131,7 +136,7 @@ Build the Windows app first. Use Windows x64 PowerShell 7.2 or later with Micros
 
 The build writes a ZIP and a local `.nupkg` to `Binaries`. It copies the desktop DLL into the module, checks that the two files match and keeps your account settings out of the packages. It does not publish the module. See [module setup and examples](PowerShell/HacksoftAndroidBridge/README.md).
 
-The package includes English help for all 17 commands. To build update files for a local test, run `.\PowerShell\Build-Module.ps1 -HelpFeedPath .\Binaries\Help`. The public [help feed](https://hacksoft2.github.io/powershell-module-help/) supports en-GB, en-US and en-CA. The module is now `HacksoftAndroidBridge`. Install it once under the new name. It retains the original commands and settings. Use the [module release checksums](https://github.com/hacksoft2/HacksoftBridge/releases/download/v1.7.0/SHA256.txt) for the renamed ZIP and package. To test a real help download after building, run `.\Tests\PowerShell.ps1 -OnlineHelp`.
+The package includes English help for all 17 commands. To build update files for a local test, run `.\PowerShell\Build-Module.ps1 -HelpFeedPath .\Binaries\Help`. The public [help feed](https://hacksoft2.github.io/powershell-module-help/) supports en-GB, en-US and en-CA. The module is now `HacksoftAndroidBridge`. Install it once under the new name. It retains the original commands and settings. Use the [module release checksums](https://github.com/hacksoft2/AndroidBridge/releases/download/v1.7.1/SHA256.txt) for the renamed ZIP and package. To test a real help download after building, run `.\Tests\PowerShell.ps1 -OnlineHelp`.
 
 ```powershell
 Import-Module HacksoftAndroidBridge

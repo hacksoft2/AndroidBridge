@@ -4,7 +4,7 @@
 namespace native {
 using namespace mirror;
 using Emit=void (WINAPI*)(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*);
-enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone, Recovery, SetRecovery };
+enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone, Recovery, SetRecovery, UsbOn, UsbOff };
 struct Options {
     int mode,flags,angle,limit,fps,width,height,top,bottom;
     const wchar_t *serial,*model,*endpoint,*profile,*record;
@@ -38,6 +38,11 @@ void run(Action action,const Options& o,Emit emit){
             settings=recovery::Options::load();
         }
         emit(settings.wifi?L"1":L"0",settings.adb?L"1":L"0",settings.away?L"1":L"0",recovery::paused()?L"1":L"0");
+        return;
+    }
+    if(action==Action::UsbOn||action==Action::UsbOff){
+        auto result=usbTether::run({L"",o.serial,L""},action==Action::UsbOn,cancel);
+        emit(result.target.serial.c_str(),result.target.model.c_str(),result.gateway.c_str(),result.message.c_str());
         return;
     }
     if(action==Action::Profiles){

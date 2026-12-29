@@ -14,6 +14,8 @@ internal static class Proof
     }
     internal static bool HasRates(byte cmd) => (cmd & 0xe0)==0xa0;
     internal static bool IsStatus(byte cmd) => (cmd & 0xe0)==0x80 || HasRates(cmd);
+    internal static bool CanStop(ReadOnlySpan<byte> challenge) =>
+        challenge.Length==33 && challenge[0]=='B' && challenge.Slice(1,16).SequenceEqual("HBS2RATEAUTOOFF1"u8);
     internal static bool Verify(byte[] key, byte[] challenge, byte command, byte[] signature,ReadOnlySpan<byte> rates=default)
     {
         if (key.Length != 64 || challenge.Length != 33 || signature.Length != 64) return false;
@@ -23,7 +25,7 @@ internal static class Proof
         bool status = IsStatus(command) && challenge.AsSpan(1,4).SequenceEqual("HBS2"u8);
         bool restore=(command=='R'||command=='T') && challenge.AsSpan(1,12).SequenceEqual("HBS2RATEAUTO"u8);
         bool files=command=='F' && challenge.AsSpan(1,12).SequenceEqual("HBS2RATEFILE"u8);
-        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status && !files && !restore)) return false;
+        if (challenge[0] == 'P' ? command != 'P' : challenge[0] != 'B' || (command != 'C' && command != 'H' && !status && !files && !restore && !(command=='X' && CanStop(challenge)))) return false;
         try {
             using var signer = ECDsa.Create(new ECParameters {
                 Curve = ECCurve.NamedCurves.nistP256,

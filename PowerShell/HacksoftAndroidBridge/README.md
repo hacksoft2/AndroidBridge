@@ -14,6 +14,19 @@ The Bluetooth request works without Internet access or a prior ADB connection. F
 
 Use 64-bit PowerShell 7.2 or later on Windows 11 x64. All 17 commands work without installing the Windows app. The module includes its own native DLL. When both are installed, use the same Windows account and privilege level. They share tool paths, phone approval, the ADB server and mirror sessions.
 
+## USB tethering
+
+Connect a USB data cable, enable USB debugging and approve the PC. The commands below use ADB directly. They do not need the desktop app, Bluetooth or a Wi-Fi profile.
+
+```powershell
+Get-ADBDevice | Where-Object Transport -eq USB
+Connect-Hotspot -USB
+Connect-Hotspot -USB -DeviceSerial 'ABC123' -WhatIf
+Connect-Hotspot -USB -Disconnect
+```
+
+When more than one USB phone is present, supply **-DeviceSerial**. Press Tab for connected USB serial numbers. A request changes the current USB mode and can interrupt file transfers, mirroring and ADB. Stop requests charging mode. The phone’s default USB mode stays unchanged. Windows selects the route. Bridge verifies a Windows Ethernet gateway matching the phone's USB interface. If it cannot verify a gateway, check USB tethering on the phone and the Windows USB network driver. Mobile data charges can apply.
+
 ## Install or migrate
 
 The module was previously called `HacksoftBridge`. Install `HacksoftAndroidBridge` once under its new name. The original command names and shared Windows settings are unchanged. Use a new PowerShell session to avoid an older imported module. For a registered repository, specify its name when installing. After installation, use `Update-Module HacksoftAndroidBridge` for package updates.
@@ -75,7 +88,7 @@ Use `Get-ADBMirror` to see the phone, process ID and recording status. Bridge 1.
 
 The module has its own commands. It does not replace your script files or use Phone Link automation. If an existing script is on PATH, installing the module alone can leave the script first. Run `Import-Module HacksoftAndroidBridge` in each session, or put that line in your PowerShell profile after installation. Run `Get-Command Connect-ADB, Connect-Hotspot -All` to see the order. You can also use `HacksoftAndroidBridge\Connect-ADB` to select this module or the complete path to run the script. Exit PowerShell before replacing its DLL.
 
-[Project, build instructions and license](https://github.com/hacksoft2/HacksoftBridge)
+[Project, build instructions and license](https://github.com/hacksoft2/AndroidBridge)
 
 ## Offline help
 

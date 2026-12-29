@@ -80,4 +80,4 @@ management and policies by vote, contract, or otherwise. Control can be direct o
 Commercial redistribution
 To request permission to resell this release or include it in a paid product,
 contact Hacksoft through the Hacksoft Android Bridge project on GitHub:
-https://github.com/hacksoft2/HacksoftBridge/issues/new
+https://github.com/hacksoft2/AndroidBridge/issues/new

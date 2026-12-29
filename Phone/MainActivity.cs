@@ -117,13 +117,16 @@ public sealed class MainActivity : Activity
             Text(body,"Automatic setup from Windows",18,Ink,true);
             Text(body,"Connect this phone to ADB by USB or Wi-Fi. Keep it unlocked in portrait mode.",15,Ink);
             Text(body,"On your PC, select Set up automatic hotspot. Leave the phone untouched while the PC checks Samsung Modes and Routines. Approve any permission prompts you accept.",15,Ink);
-            Text(body,"The PC creates the routine if it is missing. If it finds a possible match, check that routine before adding one.",15,Muted);
+            Text(body,"The PC checks the On and Off routines separately and creates missing routines. If it finds a possible match, check that routine before adding one.",15,Muted);
             Text(body,"Manual setup",18,Ink,true);
             Text(body,"Use these steps only if automatic setup cannot finish.",15,Muted);
             Text(body,"1. In Routines, tap +. Under If, select Notification received.",15,Ink);
             Text(body,"2. Select only Hacksoft Android Bridge. Under Keywords, enter this phrase.",15,Ink);
             Text(body,BridgeService.RoutineTrigger,16,Accent,true).SetTextIsSelectable(true);
             Text(body,"3. Under Then, select Mobile Hotspot → On. Save as Hacksoft Bridge Hotspot.",15,Ink);
+            Text(body,"4. Create a separate routine with the same app filter and this keyword.",15,Ink);
+            Text(body,BridgeService.StopTrigger,16,Accent,true).SetTextIsSelectable(true);
+            Text(body,"5. Select Mobile Hotspot → Off. Save as Hacksoft Stop Sharing.",15,Ink);
             Text(body,"Leave bridge notifications on. If your phone lacks either filter, skip manual setup.",14,Muted);
             ActionButton(body,"Open Modes and Routines",()=>StartActivity(
                 new Intent("com.samsung.android.app.routines.action.SETTINGS").SetPackage("com.samsung.android.app.routines")));
