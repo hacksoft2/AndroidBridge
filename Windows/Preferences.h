@@ -7,6 +7,10 @@ struct Entry {
     bool fromRoot=false;
 };
 constexpr Entry entries[]={
+    {L"RestoreHotspot",L"WiFi",L"RestoreOnReturn"},
+    {L"RestartIfAway",L"WiFi",L"RestartIfAway"},
+    {L"ReconnectAdb",L"ADB",L"ReconnectOnHotspot"},
+    {L"AdbPaused",L"ADB",L"RecoveryPaused"},
     {L"410",L"Scrcpy",L"LegacyLaunch"},
     {L"411",L"Scrcpy",L"AudioOnPC"},
     {L"412",L"Scrcpy",L"ViewOnly"},

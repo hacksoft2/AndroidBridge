@@ -8,8 +8,8 @@ PHONE_PACKAGE RCDATA "obj\\BridgePhone.apk"
 #endif
 #endif
 1 VERSIONINFO
-FILEVERSION 1,6,1,0
-PRODUCTVERSION 1,6,1,0
+FILEVERSION 1,7,0,0
+PRODUCTVERSION 1,7,0,0
 FILEOS 0x40004
 #ifdef HB_DLL
 FILETYPE 2
@@ -23,14 +23,14 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Hacksoft"
             VALUE "FileDescription", "Hacksoft Android Bridge"
-            VALUE "FileVersion", "1.6.1"
+            VALUE "FileVersion", "1.7.0"
 #ifdef HB_DLL
             VALUE "OriginalFilename", "HacksoftBridge.Core.dll"
 #else
             VALUE "OriginalFilename", "HacksoftBridge.exe"
 #endif
             VALUE "ProductName", "Hacksoft Android Bridge"
-            VALUE "ProductVersion", "1.6.1"
+            VALUE "ProductVersion", "1.7.0"
         END
     END
     BLOCK "VarFileInfo"
@@ -218,7 +218,7 @@ BEGIN
     LTEXT "Install the Android app",P_TITLE,14,10,310,24
     PUSHBUTTON "ADB setup…",P_TOOLS,324,12,94,20
     LTEXT "1. Connect the phone with a USB data cable. Enable USB debugging in Developer options and approve this computer on the unlocked phone.",-1,15,43,401,31
-    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Android Bridge 1.1.0 on Android 16 or later with ARM64 support.",-1,15,77,401,32
+    LTEXT "2. Select the phone below. Setup can install or update Hacksoft Android Bridge 1.2.0 on Android 16 or later with ARM64 support.",-1,15,77,401,32
     COMBOBOX P_DEVICES,15,114,300,97,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON "Refresh USB",P_REFRESH,321,113,97,19
     LTEXT "",P_STATE,15,142,402,66,SS_NOPREFIX
@@ -247,10 +247,13 @@ BEGIN
     LTEXT "Android log folder  ·  logcat and dmesg",-1,14,62,262,14
     EDITTEXT FL_LOG,14,79,197,18,ES_AUTOHSCROLL | ES_READONLY
     PUSHBUTTON "Browse…",FL_PICK_LOG,216,78,60,20
-    AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,14,122,263,18
-    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,26,144,251,18
-    AUTOCHECKBOX "Reconnect ADB after Wi-Fi connects",START_ADB,38,166,239,18
-    PUSHBUTTON "Run setup wizard…",FL_SETUP,14,199,133,20
+    AUTOCHECKBOX "Start with Windows  ·  Open in the system tray",FL_STARTUP,14,103,263,16
+    AUTOCHECKBOX "Turn on the phone hotspot and connect Wi-Fi at sign-in",START_HOTSPOT,26,120,251,16
+    AUTOCHECKBOX "Reconnect ADB at sign-in",START_ADB,38,137,239,16
+    AUTOCHECKBOX "Restore hotspot Wi-Fi when the phone returns",RETURN_WIFI,14,159,263,16
+    AUTOCHECKBOX "Restart hotspot if it turned off while away",RETURN_AWAY,26,176,251,16
+    AUTOCHECKBOX "Reconnect ADB when hotspot Wi-Fi returns",RETURN_ADB,14,193,263,16
+    PUSHBUTTON "Run setup wizard…",FL_SETUP,140,274,133,22
     LTEXT "Screen mirroring · scrcpy",SC_CAPTION,296,13,264,14
     EDITTEXT SC_PATH,296,30,198,39,ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_VSCROLL
     PUSHBUTTON "Browse…",SC_PICK,500,29,60,20
@@ -259,7 +262,7 @@ BEGIN
     LTEXT "Wi-Fi when turning on the mobile hotspot",-1,296,121,264,14
     COMBOBOX FL_WIFI,296,139,162,121,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     PUSHBUTTON "Read from phone",FL_DETECT,464,138,96,20
-    LTEXT "Automatic uses the phone’s hotspot name or saved ADB profile. Reconnecting at sign-in requires a saved network and can switch Wi-Fi networks and use mobile data.",FL_STATUS,296,167,264,60,SS_NOPREFIX
+    LTEXT "Use a saved hotspot. Reconnecting can switch networks and use mobile data. An off switch while away can also be a manual stop. Clear Restart to keep it off.",FL_STATUS,296,167,264,60,SS_NOPREFIX
     LTEXT "Receive files in",-1,14,228,263,14
     EDITTEXT FL_INBOX,14,244,197,18,ES_AUTOHSCROLL | ES_READONLY
     PUSHBUTTON "Browse…",FL_PICK_INBOX,216,243,60,20
@@ -286,7 +289,7 @@ BEGIN
 END
 IDD_MAIN DIALOGEX 0,0,626,268
 STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
-CAPTION "Hacksoft Android Bridge 1.6.1"
+CAPTION "Hacksoft Android Bridge 1.7.0"
 FONT 9, "Segoe UI", 400, 0, 1
 BEGIN
     CONTROL "",MARK,"STATIC",SS_OWNERDRAW,14,9,30,26

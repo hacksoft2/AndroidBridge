@@ -41,6 +41,10 @@ While the bridge is on, its status stays in the notification panel. Android can 
 
 Turning off the bridge stops new Bluetooth requests and disconnects computers. To stop sharing mobile data, turn off Mobile Hotspot in Android settings.
 
+## When your phone returns
+
+Windows Settings can restore a previously connected hotspot when this computer reconnects over Bluetooth. Keep the Bridge tile on. If Mobile Hotspot turns off while an approved PC is connected to Bridge over Bluetooth, the phone pauses automatic activation, including at sign-in. Android does not report whether you tapped Off or the idle timer expired. The Windows setting **Restart hotspot if it turned off while away** lets that PC restart sharing after a shutdown with no connected computer. This includes a manual shutdown while away. Clear the checkbox to leave the hotspot off in that case. To resume, turn Mobile Hotspot on yourself or use Turn on mobile hotspot in Windows. A manual request from PowerShell also works.
+
 ## Start the hotspot
 For setup instructions, scroll to Help at the bottom of the app. Tap Hotspot setup. User manual opens this guide.
 

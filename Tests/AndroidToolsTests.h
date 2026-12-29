@@ -80,6 +80,28 @@ void setupWizardTests(){
     RegDeleteKeyW(HKEY_CURRENT_USER,testKey.c_str());
 }
 void connectionTests(){
+    {
+        recovery::Watch track;
+        check(!track.trusted());
+        check(!track.observe(true,true,1).join); // current network is the baseline
+        check(!track.observe(true,false,1000).pause);
+        check(!track.observe(true,false,11000).pause);
+        check(track.observe(true,false,14000).pause); // external disconnect, Wi-Fi still up
+        check(!track.observe(true,false,18000).join);
+        track.observe(true,true,20000);
+        track.observe(true,false,22000);
+        track.observe(false,false,24000);
+        track.lost();track.lost();
+        check(track.trusted()); // Wi-Fi may drop before Bluetooth
+        auto first=track.observe(true,false,60000);
+        check(first.join&&!first.pause);
+        check(!track.observe(true,false,65000).join);
+        track.lost();check(track.trusted());
+        track.lost();check(!track.trusted()); // no further requests without a new hotspot session
+        check((recovery::Options{true,true,true}.request()=='T'));
+        check((recovery::Options{true,true,false}.request()=='R'));
+        check((recovery::Options{false,false,true}.request()=='R'));
+    }
     check(connectivityIndex(false,false)==0&&connectivityIndex(true,false)==1);
     check(connectivityIndex(false,true)==2&&connectivityIndex(true,true)==3);
     check(connectivity::gatewayEndpoint(L"192.0.2.1",{L"192.0.2.11:32123",L"192.0.2.1:34567"})==L"192.0.2.1:34567");

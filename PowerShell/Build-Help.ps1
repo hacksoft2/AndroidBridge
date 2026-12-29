@@ -4,7 +4,7 @@
 param(
     [Parameter(Mandatory)][string]$ModulePath,
     [string]$FeedPath,
-    [version]$HelpVersion = '1.6.1.0'
+    [version]$HelpVersion = '1.7.0.1'
 )
 $ErrorActionPreference = 'Stop'
 $manifest = Import-PowerShellDataFile "$ModulePath\HacksoftAndroidBridge.psd1"

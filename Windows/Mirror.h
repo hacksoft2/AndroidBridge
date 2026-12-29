@@ -399,8 +399,26 @@ struct Operation {
         require(address.find(prefix)==0,L"Wireless address differs from the hotspot gateway. Clear the address to detect it.");
         return connect(address);
     }
+    // Compare the selected transport with the saved phone network, not a
+    // USB device or a different wireless phone. The GUI and DLL share this path.
+    bool onHotspot(const Phone& p){
+        if(!p.wireless||!validAddress(p.serial))return false;
+        auto choice=read(L"Hotspot choice");
+        bool pinned=choice.find(L"profile:")==0;
+        auto profile=pinned?choice.substr(8):read(L"WiFi");
+        Wifi wifi;
+        for(auto id:wifi.adapters){
+            wstring ssid;
+            auto current=wifi.connected(id,&ssid);
+            if(current.empty()||(current!=profile&&(pinned||ssid.empty()||ssid!=read(L"Phone SSID"))))continue;
+            auto gateway=wifi.gateway(id,current);
+            if(!gateway.empty()&&p.serial.find(gateway+L":")==0)return true;
+        }
+        return false;
+    }
     void change(int action){
         auto p=verified(s.phone);
+        bool stop=(action==M_DROP||action==M_USB)&&onHotspot(p);
         if(action==M_DROP){
             require(p.wireless&&validAddress(p.serial),L"Select an IP-based wireless connection to disconnect.");
             auto answer=call(L"disconnect "+p.serial);
@@ -411,6 +429,7 @@ struct Operation {
             auto answer=call(L"-t "+p.id+(action==M_TCP?L" tcpip 5555":L" usb"));
             require(answer.find(L"restarting")!=wstring::npos,L"ADB did not confirm the mode change.");
         }
+        if(stop)recovery::pause(true);
         Sleep(800);
         scan();
         out.status=action==M_DROP?L"Disconnected this PC. Debugging is still enabled on the phone.":
@@ -495,6 +514,7 @@ struct Operation {
             else if(action==M_GO){
                 scan();
                 out.target=resolve();
+                if(recovery::paused()&&onHotspot(out.target))recovery::pause(false);
                 out.status=L"Connected to "+out.target.label+L".";
                 if(std::none_of(out.rows.begin(),out.rows.end(),[&](auto& row){return row.id==out.target.id;}))
                     out.rows.push_back(out.target);

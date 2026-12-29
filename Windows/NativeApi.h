@@ -4,7 +4,7 @@
 namespace native {
 using namespace mirror;
 using Emit=void (WINAPI*)(const wchar_t*,const wchar_t*,const wchar_t*,const wchar_t*);
-enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone };
+enum class Action { Devices, Profiles, Hotspot, Connect, Start, Stop, Recheck, Disconnect, Shortcuts, Tools, InstallAdb, InstallScrcpy, Mirrors, Phones, PairCode, RegisterPhone, Recovery, SetRecovery };
 struct Options {
     int mode,flags,angle,limit,fps,width,height,top,bottom;
     const wchar_t *serial,*model,*endpoint,*profile,*record;
@@ -26,6 +26,20 @@ void emitPhone(Emit emit,const Phone& p,const wstring& status){
 }
 void run(Action action,const Options& o,Emit emit){
     std::atomic<bool> cancel{false};
+    if(action==Action::Recovery||action==Action::SetRecovery){
+        auto settings=recovery::Options::load();
+        if(action==Action::SetRecovery){
+            if(o.flags&8)settings.wifi=(o.flags&1)!=0;
+            if(o.flags&16)settings.adb=(o.flags&2)!=0;
+            if(o.flags&32)settings.away=(o.flags&4)!=0;
+            require(!(o.flags&32)||!settings.away||settings.wifi,L"Enable RestoreHotspot before enabling RestartIfAway.");
+            require(!connectivity::manualOnly()||(!settings.wifi&&!settings.adb),L"Select a saved hotspot or Automatic in Wi-Fi settings first.");
+            settings.save();
+            settings=recovery::Options::load();
+        }
+        emit(settings.wifi?L"1":L"0",settings.adb?L"1":L"0",settings.away?L"1":L"0",recovery::paused()?L"1":L"0");
+        return;
+    }
     if(action==Action::Profiles){
         Wifi wifi;std::set<wstring> names;
         for(auto& p:wifi.profiles)if(names.insert(p.second).second)emit(p.second.c_str(),L"",L"",L"");

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Phone/TrustedComputers.cs" Link="TrustedComputers.cs"/>
+    <Compile Include="../Phone/HotspotRecovery.cs" Link="HotspotRecovery.cs"/>
     <Compile Include="../Phone/Proof.cs" Link="Proof.cs"/>
     <Compile Include="../Phone/ConnectionLines.cs" Link="ConnectionLines.cs"/>
   </ItemGroup>

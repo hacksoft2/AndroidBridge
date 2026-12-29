@@ -1,6 +1,18 @@
 # HacksoftAndroidBridge for PowerShell
 
-Use 64-bit PowerShell 7.2 or later on Windows 11 x64. All 15 commands work without installing the Windows app. The module includes its own native DLL. When both are installed, use the same Windows account and privilege level. They share tool paths, phone approval, the ADB server and mirror sessions.
+**Turn on your phone’s hotspot from PowerShell while the phone stays locked and its screen stays off.** On a supported Android phone, pair once, set up automatic activation, keep the Bridge tile active and save the Wi-Fi profile in Windows. The phone must be powered on and within Bluetooth range.
+
+```powershell
+# Turn on sharing over Bluetooth and join the saved network.
+Connect-Hotspot -HotspotProfile 'My phone'
+
+# Or turn on sharing, join Wi-Fi and connect ADB in one command.
+Connect-ADB -Mode Hotspot -HotspotProfile 'My phone'
+```
+
+The Bluetooth request works without Internet access or a prior ADB connection. For automatic recovery when the phone comes back into range, use the Windows tray app and [return settings](#when-the-phone-returns).
+
+Use 64-bit PowerShell 7.2 or later on Windows 11 x64. All 17 commands work without installing the Windows app. The module includes its own native DLL. When both are installed, use the same Windows account and privilege level. They share tool paths, phone approval, the ADB server and mirror sessions.
 
 ## Install or migrate
 
@@ -70,6 +82,16 @@ The module has its own commands. It does not replace your script files or use Ph
 English help is included. Run `Update-Help -Module HacksoftAndroidBridge -Force` to refresh it from the [public help feed](https://hacksoft2.github.io/powershell-module-help/). The feed supports en-GB, en-US and en-CA. For another language, add `-UICulture en-US`. `Update-Help` with the old name can report an error if an earlier version lacks a help URI. Check the new module with `Get-Module -ListAvailable HacksoftAndroidBridge | Select-Object Version, HelpInfoUri`. Use `Get-Help HacksoftAndroidBridge\Connect-ADB -Full` if a script with the same name is on PATH.
 
 Run `Get-Help HacksoftAndroidBridge\Connect-ADB -Full` for connection modes, examples and mirror options. Use `Get-Help Start-ADBMirror -Parameter AutoTrim` for a single mirror option. Commands that make changes accept `-WhatIf` to preview the action and `-Confirm` to ask before it runs.
+
+## When the phone returns
+
+Use **Settings** in the desktop app. These options are independent of the sign-in action. Leave Bridge running in the tray and the phone tile enabled. Automatic joining uses the saved hotspot and can switch Wi-Fi networks and use mobile data.
+
+- **Restore hotspot Wi-Fi when the phone returns** requests the hotspot once when an approved Bluetooth connection returns after a working hotspot session. This also works after the sign-in window expires.
+- **Restart hotspot if it turned off while away** permits a restart when the phone observed sharing stop with no computer connected to Bridge. Android cannot tell an idle timeout from a manual stop. Clear this option to keep the hotspot off in either case. If you turn sharing off while connected to Bridge, automatic activation stays paused regardless of this preference. Use **Turn on mobile hotspot** or turn sharing on at the phone to resume.
+- **Reconnect ADB when hotspot Wi-Fi returns** checks for the hotspot gateway before connecting. **Disconnect** in the ADB window and `Disconnect-ADB` in PowerShell pause automatic ADB recovery for the saved hotspot. Use **Connect ADB** or `Connect-ADB -Mode Hotspot` to resume. A transport lost while the same Wi-Fi stays up for at least 12 seconds is also treated as a pause. A network loss alone does not request repeated connections.
+
+Use `Get-BridgeRecovery` to read the settings and ADB pause state. For example, `Set-BridgeRecovery -RestoreHotspot $true -ReconnectADB $true -RestartIfAway $false` restores Wi-Fi and ADB without restarting sharing after an observed shutdown while away. The Windows app monitors return events. Direct commands work with the desktop app closed.
 
 ## Command reference
 

@@ -420,18 +420,30 @@ struct Settings:Panel {
         }
         pick(FL_WIFI,choice);
     }
+    void updateReturn(){
+        bool enabled=index(FL_WIFI)!=1;
+        enable(RETURN_WIFI,enabled);enable(RETURN_ADB,enabled);
+        enable(RETURN_AWAY,enabled&&startup::checked(h,RETURN_WIFI));
+    }
+    void setReturn(recovery::Options opts){
+        CheckDlgButton(h,RETURN_WIFI,opts.wifi?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,RETURN_ADB,opts.adb?BST_CHECKED:BST_UNCHECKED);
+        CheckDlgButton(h,RETURN_AWAY,opts.away?BST_CHECKED:BST_UNCHECKED);
+        updateReturn();
+    }
     void display(){text(FL_SHOT,shot);text(FL_LOG,log);text(FL_INBOX,receive);}
     void init()override{
         screen.load(h);shot=dir(true);log=dir(false);receive=inbox();display();
         add(FL_THEME,L"Follow system");add(FL_THEME,L"Dark");add(FL_THEME,L"Light");
         pick(FL_THEME,themePreference());
-        ssid=connectivity::cachedName();profiles(connectivity::preferred());
+        ssid=connectivity::cachedName();profiles(connectivity::preferred());setReturn(recovery::Options::load());
         startup::load(h,FL_STARTUP,index(FL_WIFI)!=1);
     }
     void choose(wstring& path){if(pickFolder(h,path))display();}
     void command(int id,int event)override{
         if(screen.handle(h,id,event))return;
-        if((id==FL_WIFI&&event==CBN_SELCHANGE)||id==FL_STARTUP||id==START_HOTSPOT){
+        if((id==FL_WIFI&&event==CBN_SELCHANGE)||id==FL_STARTUP||id==START_HOTSPOT||id==RETURN_WIFI){
+            updateReturn();
             startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);return;
         }
         if(event!=BN_CLICKED)return;
@@ -441,14 +453,14 @@ struct Settings:Panel {
         }
         if(id==FL_DETECT){
             detected.clear();text(FL_STATUS,L"Reading only the configured Wi-Fi name from the authorized Android phone…");
-            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_PICK_INBOX,FL_THEME,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB})enable(ctrl,false);
+            for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_PICK_INBOX,FL_THEME,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP,START_HOTSPOT,START_ADB,RETURN_WIFI,RETURN_ADB,RETURN_AWAY})enable(ctrl,false);
             begin([this]{detected=connectivity::singlePhoneName(cancel);});return;
         }
         if(id==FL_PICK_SHOT)choose(shot);
         if(id==FL_PICK_LOG)choose(log);
         if(id==FL_PICK_INBOX)choose(receive);
         if(id==FL_DEFAULT){screen.selected.clear();screen.refresh(h);shot=defaultDir(true);log=defaultDir(false);receive=defaultDir(false);pick(FL_THEME,0);display();ssid.clear();profiles(L"");
-            CheckDlgButton(h,START_HOTSPOT,BST_UNCHECKED);startup::update(h,FL_STARTUP,true);
+            setReturn({});CheckDlgButton(h,START_HOTSPOT,BST_UNCHECKED);startup::update(h,FL_STARTUP,true);
         }
         if(id==FL_SAVE){
             ensure(shot);ensure(log);ensure(receive);screen.save();
@@ -460,6 +472,8 @@ struct Settings:Panel {
             }
             require(preferences::write(L"ReceiveFolder",receive==defaultDir(false)?L"":receive),L"Could not save the receiving folder.");
             startup::commit(h,FL_STARTUP,profileIndex!=1);
+            recovery::Options{profileIndex!=1&&startup::checked(h,RETURN_WIFI),
+                profileIndex!=1&&startup::checked(h,RETURN_ADB),startup::checked(h,RETURN_AWAY)}.save();
             for(bool image:{true,false}){
                 auto value=image?shot:log;
                 if(value==defaultDir(image))value.clear();
@@ -472,10 +486,10 @@ struct Settings:Panel {
     }
     void finish(const wstring& error)override{
         for(int ctrl:{FL_DETECT,FL_WIFI,FL_SAVE,FL_SETUP,FL_PICK_SHOT,FL_PICK_LOG,FL_PICK_INBOX,FL_THEME,SC_PICK,SC_INSTALL,SC_AUTO,FL_DEFAULT,FL_STARTUP})enable(ctrl,true);
-        screen.refresh(h);
+        screen.refresh(h);updateReturn();
         startup::update(h,FL_STARTUP,index(FL_WIFI)!=1);
         if(!error.empty()){text(FL_STATUS,error);return;}
-        ssid=detected;profiles(L"");startup::update(h,FL_STARTUP,true);
+        ssid=detected;profiles(L"");updateReturn();startup::update(h,FL_STARTUP,true);
         text(FL_STATUS,L"Phone hotspot name detected. Select Save to use it for future requests. Windows manages the password.");
     }
 };

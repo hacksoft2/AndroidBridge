@@ -135,6 +135,8 @@ public sealed partial class BridgeService : Service
         return StartCommandResult.NotSticky;
     }
     volatile int sharing=-1;
+    HotspotRecovery recovery=new(HotspotRecovery.Unknown);
+    bool MayRestore(bool restartAway){lock(gate)return recovery.Allowed(restartAway);}
     TetheringManager? tethering;
     WifiState? observer;
     internal static string SafeName(string? value) {
@@ -175,9 +177,14 @@ public sealed partial class BridgeService : Service
     void ObserveHotspot(){
         try{
             tethering=(TetheringManager?)GetSystemService(Java.Lang.Class.FromType(typeof(TetheringManager)));
+            recovery=new HotspotRecovery(Pref(this).GetInt("hotspotState",HotspotRecovery.Unknown));
             observer=new WifiState{Changed=on=>{
                 if(stopped)return;
-                sharing=on?1:0;
+                lock(gate){
+                    sharing=on?1:0;
+                    recovery.Observe(on,Connected);
+                    Pref(this).Edit()!.PutInt("hotspotState",recovery.Saved)!.Apply();
+                }
                 RefreshNotice();
             }};
             tethering?.RegisterTetheringEventCallback(MainExecutor!,observer);
@@ -321,7 +328,7 @@ public sealed partial class BridgeService : Service
         byte[] publicKey=pairing?new byte[64]:Convert.FromBase64String(trusted!.Key);
         while(!stopped&&!peer.Closed.IsCancellationRequested){
             var challenge=RandomNumberGenerator.GetBytes(33);
-            if(peer.Tag!=null)"HBS2RATE"u8.CopyTo(challenge.AsSpan(1));
+            if(peer.Tag!=null)"HBS2RATEAUTO"u8.CopyTo(challenge.AsSpan(1));
             FileOffer? offer;
             lock(gate)offer=peer.Offer;
             if(offer!=null)"HBS2RATEFILE"u8.CopyTo(challenge.AsSpan(1));
@@ -372,7 +379,7 @@ public sealed partial class BridgeService : Service
                         peer.Status=next;peer.Rx=rx;peer.Tx=tx;
                         if(peer==active.Displayed)RefreshNotice();
                     }
-                }else if(cmd=='H')Focus(peer);
+                }else if(cmd=='H'||cmd=='R'||cmd=='T')Focus(peer);
             }
             if(offer!=null){
                 if(cmd=='F'){
@@ -387,7 +394,7 @@ public sealed partial class BridgeService : Service
                 offer.Finish("Update Hacksoft Android Bridge on the PC to receive files.");
                 lock(gate)peer.Offer=null;
             }
-            if(cmd=='H')result=await RequestHotspot(peer);
+            if(cmd=='H'||cmd=='R'||cmd=='T')result=await RequestHotspot(peer,cmd!='H',cmd=='T');
             watchdog.Change(45000,Timeout.Infinite);
             output.WriteByte(result);output.Flush();
         }
@@ -435,12 +442,13 @@ public sealed partial class BridgeService : Service
         }catch(Exception){return false;}
     }
     readonly SemaphoreSlim hotspotGate=new(1,1);
-    async Task<byte> RequestHotspot(Peer peer) {
+    async Task<byte> RequestHotspot(Peer peer,bool automatic,bool restartAway) {
         if(!hotspotGate.Wait(0))return (byte)'R';
-        try{return await StartSharing(peer);}
+        try{return await StartSharing(peer,automatic,restartAway);}
         finally{hotspotGate.Release();}
     }
-    async Task<byte> StartSharing(Peer peer) {
+    async Task<byte> StartSharing(Peer peer,bool automatic,bool restartAway) {
+        if(automatic&&!MayRestore(restartAway))return (byte)'S';
         var token=peer.Closed.Token;
         if(token.IsCancellationRequested)return (byte)'D';
         if(SystemClock.ElapsedRealtime()-lastRequest<10000)return (byte)'R';
@@ -469,6 +477,7 @@ public sealed partial class BridgeService : Service
                     var cb=new TetherResult();
                     lock(gate){
                         if(!Live(peer))return (byte)'D';
+                        if(automatic&&!MayRestore(restartAway))return (byte)'S';
                         manager.StartTethering(req!,MainExecutor!,cb);
                     }
                     int result=await cb.Done.Task.WaitAsync(TimeSpan.FromMilliseconds(1600),token);
@@ -479,6 +488,7 @@ public sealed partial class BridgeService : Service
             }
             if(token.IsCancellationRequested)return (byte)'D';
             if(watch.Active.Task.IsCompletedSuccessfully)return ConfirmHotspot();
+            if(automatic&&!MayRestore(restartAway))return (byte)'S';
             signal=SendTrigger(peer);
             Report(signal ? "Waiting for the hotspot" : "Check notification access");
             long left=until-SystemClock.ElapsedRealtime();

@@ -31,8 +31,8 @@ if (@($module).Count -ne 1 -or $module.ModuleBase -ne "$PSScriptRoot\HacksoftAnd
 $file = Join-Path $module.ModuleBase 'en-GB\HacksoftAndroidBridge.psm1-Help.xml'
 Move-Item -LiteralPath $file -Destination "$PSScriptRoot\original.xml"
 Update-Help -Module HacksoftAndroidBridge -Scope AllUsers -UICulture en-GB -Force
-if (!(Test-Path $file) -or ([xml](Get-Content -Raw $file)).SelectNodes('/*/*[local-name()="command"]').Count -ne 15) {
-    throw 'The public feed did not restore all 15 commands.'
+if (!(Test-Path $file) -or ([xml](Get-Content -Raw $file)).SelectNodes('/*/*[local-name()="command"]').Count -ne 17) {
+    throw 'The public feed did not restore all 17 commands.'
 }
 'Public help check passed.'
 '@ | Set-Content -LiteralPath $checkScript
@@ -45,7 +45,7 @@ if (!(Test-Path $file) -or ([xml](Get-Content -Raw $file)).SelectNodes('/*/*[loc
 param([switch]$Live)
 $ErrorActionPreference = 'Stop'
 Import-Module "$PSScriptRoot\HacksoftAndroidBridge\HacksoftAndroidBridge.psd1" -Force
-if (@(Get-Command -Module HacksoftAndroidBridge).Count -ne 15) { throw 'Incorrect command list.' }
+if (@(Get-Command -Module HacksoftAndroidBridge).Count -ne 17) { throw 'Incorrect command list.' }
 # Qualify help names so older .ps1 files on PATH cannot supply their help.
 foreach ($command in Get-Command -Module HacksoftAndroidBridge) {
     $help = Get-Help "HacksoftAndroidBridge\$($command.Name)" -Full
@@ -64,7 +64,7 @@ foreach ($option in (Get-Help HacksoftAndroidBridge\Start-ADBMirror -Full).param
         throw "Missing documentation for -StartScrcpy -$option"
     }
 }
-'Checked offline help for 15 commands and dynamic mirror options.'
+'Checked offline help for 17 commands and dynamic mirror options.'
 function Get-Completions([string]$line) {
     (TabExpansion2 $line $line.Length).CompletionMatches.CompletionText
 }
@@ -74,6 +74,10 @@ Connect-ADB -StartScrcpy -Rotation 90 -FitHeight -MaxFps 30 -WhatIf
 Connect-Hotspot -WhatIf
 Install-ADBPlatformTools -WhatIf
 Install-Scrcpy -WhatIf
+$options=Get-BridgeRecovery
+Set-BridgeRecovery -RestoreHotspot $true -RestartIfAway $true -ReconnectADB $true -WhatIf
+if(($options|ConvertTo-Json) -ne (Get-BridgeRecovery|ConvertTo-Json)){throw 'WhatIf changed recovery settings.'}
+if($options.AdbPaused -isnot [bool]){throw 'Recovery state is missing.'}
 Register-BridgePhone -BluetoothAddress '001122334455' -WhatIf
 Stop-ADBMirror -DeviceSerial 'test' -WhatIf
 Update-ADBCrop -DeviceModel 'test' -WhatIf

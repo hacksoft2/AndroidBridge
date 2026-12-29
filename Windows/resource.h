@@ -74,6 +74,9 @@
 #define NET_INFO 607
 #define START_HOTSPOT 608
 #define START_ADB 609
+#define RETURN_WIFI 617
+#define RETURN_ADB 618
+#define RETURN_AWAY 619
 #define SC_PATH 610
 #define SC_PICK 611
 #define SC_INSTALL 612

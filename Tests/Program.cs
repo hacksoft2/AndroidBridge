@@ -6,7 +6,7 @@ if (Proof.Code(key)!=Console.ReadLine()) throw new InvalidDataException("Code mi
 using var alt=ECDsa.Create(ECCurve.NamedCurves.nistP256);
 var q=alt.ExportParameters(false).Q;
 var other=q.X!.Concat(q.Y!).ToArray();
-foreach(char op in "PCH\u008cF"){
+foreach(char op in "PCH\u008cFRT"){
     var bytes=Read();
     var challenge=bytes[..33];
     var sig=Read();
@@ -19,6 +19,20 @@ foreach(char op in "PCH\u008cF"){
     if(Proof.Verify(key,challenge,(byte)op,sig)) throw new InvalidDataException("Wrong challenge accepted");
     Console.WriteLine($"Verified {(op==0x8c?"status":op.ToString())} and rejected altered requests");
 }
+var policy=new HotspotRecovery(HotspotRecovery.Unknown);
+if(policy.Allowed(true))throw new InvalidDataException("Unknown hotspot status");
+policy.Observe(true,true);
+policy.Observe(false,true);
+if(policy.Allowed(true))throw new InvalidDataException("Automatic restart after a stop");
+policy=new HotspotRecovery(policy.Saved);
+policy.Observe(false,true);
+if(policy.Allowed(true))throw new InvalidDataException("Lost hotspot pause");
+policy.Observe(true,true);
+if(!policy.Allowed(true))throw new InvalidDataException("Manual activation did not clear pause");
+policy.Observe(false,false);
+policy.Observe(false,true);
+if(policy.Allowed(false)||!policy.Allowed(true))throw new InvalidDataException("Incorrect away preference");
+Console.WriteLine("Verified hotspot pause, persistence and resumption");
 var lines=ConnectionLines.Format(true,"Laptop",12,1);
 if(lines.Length!=3||lines[0]!="Bluetooth: Connected · Laptop"||lines[1]!="Hotspot: Connected · Laptop"||
     lines[2]!="ADB: Laptop · Hotspot"||ConnectionLines.Format(true,"Laptop",3,0)[2]!="ADB: Laptop · USB + Wireless"||

@@ -12,6 +12,8 @@ constexpr UINT_PTR tickId=807;
 inline bool standalone=false;
 using startup::Restore;
 inline startup::SignIn signIn;
+inline recovery::Watch watch;
+inline bool returning=false;
 inline Restore requestMode=Restore::None;
 void armSignIn(){
     if(startup::launchMode!=Restore::None)signIn={startup::launchMode,GetTickCount64()+120000};
@@ -136,6 +138,7 @@ Outcome restoreAdb(Wifi& wifi,const wstring& profile,const wstring& gateway){
             op.verified(row);
             return {L"Hotspot Wi-Fi connected. ADB is already connected to the phone."};
         }
+        if(recovery::paused())return {L"ADB recovery paused. Use Connect ADB to resume."};
         op.connect(target);
         return {L"Hotspot Wi-Fi and ADB connected."};
     }catch(const Stop& e){return {L"Wi-Fi joined. ADB could not reconnect. "+e.why};}
@@ -202,7 +205,7 @@ Outcome connectPC(bool confirmed,const Names& previous,const wstring& chosen={},
         auto gateway=wifi.join(profile,false,cancelJoin);
         if(cancelJoin||gateway.empty())return {};
         rememberJoined(profile);
-        if(mode==Restore::Adb)return restoreAdb(wifi,profile,gateway);
+        if(mode==Restore::Adb&&!recovery::paused())return restoreAdb(wifi,profile,gateway);
         return {L"Wi-Fi connected to "+profile+L". The hotspot gateway is ready."};
     }catch(const Stop& e){return {e.why};}
     catch(...){return {L"Windows could not connect to the hotspot. Check Settings and Wi-Fi access."};}
@@ -330,14 +333,16 @@ struct Snapshot {
     wstring models,network,mirrors;
     notices::Links adbLinks,mirrorLinks;
     StatusFrame rates;
-    bool joined=false,visible=false;
+    bool joined=false,visible=false,gatewayAdb=false;
+    wstring profile,gateway;
+    string session;
 };
 Snapshot inspect(){
     Snapshot snapshot;
     // tick starts only one probe at a time. Keep the last positive match
     // briefly to avoid waking the phone on every tray refresh.
     static RouteCache cache;
-    auto session=statusChannel.current();
+    auto session=statusChannel.current();snapshot.session=session;
     try{
         EnumWindows(mirrorWindow,(LPARAM)&snapshot.mirrorLinks);
         for(auto& link:snapshot.mirrorLinks){
@@ -363,7 +368,12 @@ Snapshot inspect(){
             if((!profile.empty()&&current==profile)||(automatic&&!name.empty()&&ssid==name)){
                 snapshot.joined=true;snapshot.rates=rates;
                 snapshot.network=validName(ssid)?ssid:current;
-                if(!session.empty())gateway=wifi.gateway(id,current);
+                if(!session.empty()){
+                    gateway=wifi.gateway(id,current);
+                    snapshot.profile=current;snapshot.gateway=gateway;
+                    if(!gateway.empty())for(auto& item:snapshot.adbLinks)
+                        if(item.first.find(gateway+L":")==0)snapshot.gatewayAdb=true;
+                }
                 break;
             }
         }
@@ -381,21 +391,32 @@ void begin(Restore mode=Restore::None){
     if(mode==Restore::None&&!manualOnly()&&explicitProfile().empty()&&read(L"WiFi").empty()&&cachedName().empty()){
         Wifi wifi;before=nearby(wifi);
     }
-    sendHotspot=true;
+    sendHotspot=mode==Restore::None?'H':recovery::Options::load().request();
     button(HOTSPOT,false);
     detail(L"Waiting for your phone to turn on the hotspot…");
 }
+void onLostConnection(){
+    watch.lost();returning=false;
+    if(joiningHotspot)cancelJoin=true;
+}
 void onTrustedConnection(){
+    auto back=watch.trusted();
+    nextProbe=0;
     auto mode=signIn.take(GetTickCount64(),!manualOnly()&&!joiningHotspot);
-    if(mode==Restore::None)return;
     try{
-        // A change in Settings while Bluetooth was connecting cancels this sign-in request.
-        if(startup::registered()!=startup::command(startup::executable(),mode))return;
-        if(explicitProfile().empty()&&cachedName().empty()&&read(L"WiFi").empty()){
-            detail(L"To reconnect at sign-in, choose a saved phone hotspot in Settings.");return;
+        auto opts=recovery::Options::load();
+        if(back&&opts.wifi&&!manualOnly()&&!joiningHotspot&&!adbBusy()){
+            returning=true;
+            mode=opts.adb?Restore::Adb:Restore::Wifi;
+        }else{
+            if(mode==Restore::None||startup::registered()!=startup::command(startup::executable(),mode))return;
         }
+        if(explicitProfile().empty()&&cachedName().empty()&&read(L"WiFi").empty()){
+            returning=false;detail(L"To reconnect automatically, select a saved phone hotspot in Settings.");return;
+        }
+        if(mode==Restore::Adb&&recovery::paused())mode=Restore::Wifi;
         begin(mode);
-    }catch(...){detail(L"Check the startup and Wi-Fi options in Settings.");}
+    }catch(...){returning=false;detail(L"Check the reconnect settings and Windows Wi-Fi access.");}
 }
 void launch(bool confirmed,const wstring& chosen={},bool windowsPrompt=false,Restore mode=Restore::None){
     joiningHotspot=true;cancelJoin=false;joinGeneration=generation;
@@ -411,6 +432,18 @@ void launch(bool confirmed,const wstring& chosen={},bool windowsPrompt=false,Res
 void reply(LPARAM response){
     bool mainRequest=standalone;standalone=false;
     auto mode=requestMode;requestMode=Restore::None;
+    bool back=returning;returning=false;
+    if(response=='S'||response=='U'){
+        button(HOTSPOT,state==Online&&!joiningHotspot);
+        detail(response=='S'?L"Hotspot recovery paused. Turn on the hotspot manually to resume.":
+            L"Update the Android companion for automatic reconnection.");
+        return;
+    }
+    if(back){
+        auto opts=recovery::Options::load();
+        mainRequest=mainRequest&&opts.wifi;
+        if(!opts.adb)mode=Restore::Wifi;
+    }
     if(response=='O')confirmedUntil=GetTickCount64()+14000;
     nextProbe=0;
     if(joinOnResponse(mainRequest,manualOnly(),response)){
@@ -463,6 +496,24 @@ void connectAdb(){
         detail(L"Connecting ADB in Auto mode…");
     }catch(...){adbResult(false,L"Could not start the ADB connection. Try again.");}
 }
+void checkRecovery(const Snapshot& snap,ULONGLONG now){
+    if(state!=Online||snap.session.empty()||snap.session!=statusChannel.current())return;
+    auto events=watch.observe(!snap.gateway.empty(),snap.gatewayAdb,now);
+    if(events.pause&&!recovery::paused()){
+        recovery::pause(true);
+        detail(L"ADB disconnected while Wi-Fi stayed on. Use Connect ADB to resume automatic recovery.");
+    }
+    if(!events.join||snap.gatewayAdb||manualOnly()||recovery::paused()||
+       !recovery::Options::load().adb||!canConnectAdb()||joinJob.valid())return;
+    joiningHotspot=true;cancelJoin=false;joinGeneration=generation;
+    button(HOTSPOT,false);
+    try{
+        joinJob=std::async(std::launch::async,[profile=snap.profile,gateway=snap.gateway]{
+            Wifi wifi;return restoreAdb(wifi,profile,gateway);
+        });
+        detail(L"Hotspot Wi-Fi is back. Reconnecting ADB…");
+    }catch(...){joiningHotspot=false;button(HOTSPOT,state==Online);detail(L"Could not start ADB recovery.");}
+}
 void tick(){
     using namespace std::chrono;
     if(quickJob.valid()&&quickJob.wait_for(milliseconds(0))==std::future_status::ready){
@@ -497,6 +548,7 @@ void tick(){
         notices::Links joined;
         if(observation.joined)joined.emplace(observation.network,observation.network);
         auto now=GetTickCount64();
+        try{checkRecovery(observation,now);}catch(...){detail(L"Check the automatic recovery settings.");}
         notices::changes.observe(notices::Hotspot,joined,now);
         notices::changes.observe(notices::Adb,observation.adbLinks,now);
         notices::changes.observe(notices::Mirror,observation.mirrorLinks,now);
@@ -517,6 +569,7 @@ void tick(){
 }
 void cancel(){
     cancelQuick=true;
+    watch={};returning=false;
     signIn={};requestMode=Restore::None;
     cancelJoin=true;standalone=false;confirmedUntil=0;nextProbe=0;
 }

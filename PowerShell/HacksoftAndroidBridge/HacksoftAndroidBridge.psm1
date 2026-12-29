@@ -1,10 +1,10 @@
-using namespace Hacksoft.AndroidBridge.V161
+using namespace Hacksoft.AndroidBridge.V170
 using namespace System.Management.Automation
 
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -ne 'X64') {
     throw 'Hacksoft Android Bridge requires PowerShell 7.2 or later for Windows x64.'
 }
-if (!('Hacksoft.AndroidBridge.V161.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
+if (!('Hacksoft.AndroidBridge.V170.Native' -as [type])) { Add-Type -Path "$PSScriptRoot\Native.cs" -ErrorAction Stop }
 [Native]::Initialize((Resolve-Path -LiteralPath "$PSScriptRoot\HacksoftBridge.Core.dll" -ErrorAction Stop).ProviderPath)
 
 function Invoke-Bridge {
@@ -22,8 +22,21 @@ function Invoke-Bridge {
         if ($Bound[$name]) { $settings.Flags += $bit }
         $bit *= 2
     }
+    if ($Task -eq 'SetRecovery') {
+        $bit = 1
+        foreach ($name in 'RestoreHotspot','ReconnectADB','RestartIfAway') {
+            if ($Bound.ContainsKey($name)) {
+                $settings.Flags += 8 * $bit
+                if ($Bound[$name]) { $settings.Flags += $bit }
+            }
+            $bit *= 2
+        }
+    }
     foreach ($row in [Native]::Run($Task, $settings)) {
         if ($Task -in 'Profiles','Shortcuts','PairCode') { $row[0] }
+        elseif ($Task -in 'Recovery','SetRecovery') {
+            [pscustomobject]@{ RestoreHotspot=($row[0] -eq '1'); ReconnectADB=($row[1] -eq '1'); RestartIfAway=($row[2] -eq '1'); AdbPaused=($row[3] -eq '1') }
+        }
         elseif ($Task -in 'Tools','InstallAdb','InstallScrcpy') {
             [pscustomobject]@{ Name=$row[0]; Path=$row[1]; InstallCommand=$row[2]; Status=$row[3] }
         } elseif ($Task -eq 'Mirrors') {
@@ -98,9 +111,9 @@ function Get-HotspotProfile {
 function Connect-Hotspot {
     <#
     .SYNOPSIS
-    Join a saved phone hotspot.
+    Turn on a paired Android hotspot over Bluetooth and join its Wi-Fi network.
     .DESCRIPTION
-    If necessary, request activation by Bluetooth using Register-BridgePhone or the running app’s connection. Wait for Wi-Fi and a gateway. Changing Wi-Fi networks can interrupt Internet access and use mobile data.
+    After one-time setup, the phone can stay locked with the screen off. Keep it powered on and the Bridge tile enabled. On a compatible phone, this command can start sharing without Internet access or a prior ADB connection. Use Register-BridgePhone to pair once. The module reuses the desktop Bluetooth connection when available or connects directly. Wait for Wi-Fi and a gateway. Changing Wi-Fi networks can interrupt Internet access and use mobile data.
     .PARAMETER HotspotProfile
     Name of the saved Windows Wi-Fi profile. Press Tab to list profiles. If omitted, Bridge uses its saved profile when available.
     .PARAMETER WiFiOnly
@@ -299,7 +312,7 @@ function Disconnect-ADB {
     .SYNOPSIS
     Disconnect one wireless ADB endpoint.
     .DESCRIPTION
-    Close only the specified IP connection. The ADB server, USB and Wi-Fi remain available. This does not turn off wireless debugging on the phone.
+    Close only the specified IP connection. Disconnecting the saved hotspot endpoint also pauses automatic ADB recovery. Run Connect-ADB -Mode Hotspot to resume. The ADB server, USB and Wi-Fi remain available. This does not turn off wireless debugging on the phone.
     .PARAMETER DeviceSerial
     Currently connected wireless IP address and port from Get-ADBDevice. Accepts the DeviceSerial property from the pipeline.
     .EXAMPLE
@@ -555,6 +568,62 @@ function Register-BridgePhone {
     $code = Invoke-Bridge PairCode $argsForPhone
     Write-Host "Approve only if your phone shows the same code as this PC ($code)."
     Invoke-Bridge RegisterPhone $argsForPhone
+}
+
+function Get-BridgeRecovery {
+    <#
+    .SYNOPSIS
+    Show the automatic recovery settings for this Windows account.
+    .DESCRIPTION
+    Read the settings shared with the desktop app. AdbPaused shows whether a disconnect paused recovery. To resume, explicitly connect to the hotspot with Connect-ADB -Mode Hotspot.
+    .EXAMPLE
+    Get-BridgeRecovery
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with RestoreHotspot, ReconnectADB, RestartIfAway and AdbPaused.
+    .NOTES
+    Reading settings does not start the app or change a connection. The running Windows app monitors Bluetooth and Wi-Fi.
+    .LINK
+    Set-BridgeRecovery
+    #>
+    [CmdletBinding()] param()
+    Invoke-Bridge Recovery
+}
+
+function Set-BridgeRecovery {
+    <#
+    .SYNOPSIS
+    Set automatic recovery after a phone returns within Bluetooth range.
+    .DESCRIPTION
+    Change the saved preferences for the current account. Omitted settings stay unchanged, except that turning RestoreHotspot off also clears RestartIfAway. These settings are separate from Start with Windows. The Windows tray app must be running to monitor connections. Direct module commands work independently.
+    .PARAMETER RestoreHotspot
+    Set to $true to request the previously connected phone hotspot after Bluetooth reconnects. Requires a saved Wi-Fi profile and Android companion 1.2 or later.
+    .PARAMETER ReconnectADB
+    Set to $true to connect ADB when the hotspot network returns. Disconnect-ADB pauses this until you run Connect-ADB for that hotspot.
+    .PARAMETER RestartIfAway
+    With RestoreHotspot enabled, set to $true to restart a hotspot that switched off while no computer was connected to the phone bridge. This includes a manual shutdown while away. Set to $false to keep it off. A shutdown while connected always pauses automatic activation.
+    .EXAMPLE
+    Set-BridgeRecovery -RestoreHotspot $true -ReconnectADB $true -RestartIfAway $true
+    .EXAMPLE
+    Set-BridgeRecovery -RestartIfAway $false
+    .INPUTS
+    None. This command does not accept pipeline input.
+    .OUTPUTS
+    System.Management.Automation.PSCustomObject with RestoreHotspot, ReconnectADB, RestartIfAway and AdbPaused.
+    .NOTES
+    Automatic connections can switch Wi-Fi networks and use mobile data. Reopen the Windows Settings dialog to see changes made in PowerShell.
+    .LINK
+    Get-BridgeRecovery
+    #>
+    [CmdletBinding(SupportsShouldProcess)]
+    param([bool]$RestoreHotspot, [bool]$ReconnectADB, [bool]$RestartIfAway)
+    if (!$PSBoundParameters.ContainsKey('RestoreHotspot') -and !$PSBoundParameters.ContainsKey('ReconnectADB') -and !$PSBoundParameters.ContainsKey('RestartIfAway')) {
+        throw 'Specify RestoreHotspot, ReconnectADB or RestartIfAway.'
+    }
+    if ($PSCmdlet.ShouldProcess('Current Windows account','Save automatic hotspot and ADB recovery settings')) {
+        Invoke-Bridge SetRecovery $PSBoundParameters
+    }
 }
 
 function Test-BridgeInteractive {

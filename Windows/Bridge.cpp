@@ -55,7 +55,9 @@ static bool dark, trayLaunch=false, runSetup=false;
 static State state=Off;
 static UINT generation=0;
 static std::atomic<UINT> revision{0};
-static std::atomic<bool> running{true},sendHotspot{false};
+static std::atomic<bool> running{true};
+// H is explicit, R respects shutdown, T permits an out-of-range timeout.
+static std::atomic<BYTE> sendHotspot{0};
 static ULONGLONG phone=0;
 static wstring computerCode;
 static std::mutex codeLock;
@@ -238,7 +240,14 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                             }
                         }
                         if(files)hello[33]='F';
-                        else if(trusted&&sendHotspot.exchange(false))hello[33]='H';
+                        else if(trusted&&sendHotspot.load()){
+                            auto cmd=sendHotspot.exchange(0);
+                            if(!cmd)hello[33]='C';
+                            else if(cmd!='H'&&memcmp(hello.data()+1,"HBS2RATEAUTO",12)){
+                                // An older companion cannot distinguish a manual stop.
+                                PostMessage(window,Result,rev,'U');hello[33]='C';
+                            }else hello[33]=cmd;
+                        }
                         else if(reports){lastStatus=statusChannel.read(marker);hello[33]=lastStatus.flags;}
                         else hello[33]='C';
                     }
@@ -263,14 +272,14 @@ void worker(UINT rev,ULONGLONG address,bool pairing){
                         PostMessage(window,Changed,rev,Online);
                     } else if(hello[33]=='F'){
                         check(reply=='O');incoming::receive(link);
-                    } else if(hello[33]=='H'){
-                        check(reply=='O'||reply=='M'||reply=='R');
+                    } else if(hello[33]=='H'||hello[33]=='R'||hello[33]=='T'){
+                        check(reply=='O'||reply=='M'||reply=='R'||reply=='S');
                         PostMessage(window,Result,rev,reply);
                     } else check(reply=='O');
                 }
             }catch(...){
                 if(!running || revision!=rev)return;
-                sendHotspot=false;
+                sendHotspot=0;
                 if(pairing) {PostMessage(window,Result,rev,'F');return;}
                 PostMessage(window,Changed,rev,Waiting);
                 for(int i=0;i<100 && revision==rev && running;i++)Sleep(100);
@@ -472,7 +481,7 @@ void listPhones(){
 void reset(){
     connectivity::cancel();
     statusChannel.read({});
-    revision=++generation;sendHotspot=false;active=false;
+    revision=++generation;sendHotspot=0;active=false;
 }
 void start(ULONGLONG addr,bool pairing){
     reset();active=true;
@@ -537,11 +546,13 @@ HFONT face(int size){
 #include "HotspotSetup.h"
 #include "AndroidTools.h"
 HWND bridgeWindow(){
-    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.1");
+    auto found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.7.0");
+    if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.1");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.6.0");
     if(!found)found=FindWindowW(L"#32770",L"Hacksoft Android Bridge 1.5.0");
     return found?found:FindWindowW(L"#32770",L"Hacksoft Android Bridge");
 }
+#include "Recovery.h"
 #include "Standalone.h"
 #include "Mirror.h"
 #include "Startup.h"
@@ -617,13 +628,14 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
             statusChannel.read({});
             connectivity::standalone=false;
             connectivity::requestMode=startup::Restore::None;
+            connectivity::onLostConnection();
             apply(Waiting);
             detail(L"Waiting for a Bluetooth connection. Check the phone tile and keep Bluetooth on. Retrying every 10 seconds.");
         }
         return TRUE;
     case Result:
         if(w!=generation)return TRUE;
-        if(l=='O'||l=='M'||l=='R'){
+        if(l=='O'||l=='M'||l=='R'||l=='S'||l=='U'){
             connectivity::reply(l);
         }else{
             reset();apply(Off);
@@ -641,7 +653,7 @@ INT_PTR CALLBACK dialog(HWND h,UINT msg,WPARAM w,LPARAM l){
         return TRUE;
     case WM_APP+18:
         if(state==Online&&IsWindowEnabled(GetDlgItem(h,HOTSPOT))) {
-            connectivity::standalone=false;sendHotspot=true;button(HOTSPOT,false);
+            connectivity::standalone=false;sendHotspot='H';button(HOTSPOT,false);
             SetWindowLongPtrW(h,DWLP_MSGRESULT,1);
         }else SetWindowLongPtrW(h,DWLP_MSGRESULT,0);
         return TRUE;
